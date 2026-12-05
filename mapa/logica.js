@@ -304,7 +304,7 @@ const ORD = ["", "1ra", "2da", "3ra", "4ta", "5ta", "6ta", "7ma", "8va", "9na", 
 
 export function indicaciones(mesas, ruta) {
   const m = mesas[0], pasos = [];
-  pasos.push("Desde el estacionamiento (atrás del escenario), caminá por el costado derecho del salón y entrá por el túnel de aros.");
+  pasos.push("Entrás por la calle Carrasco al estacionamiento (atrás del escenario). Caminá por el costado derecho del salón y entrá por el túnel de aros.");
   if (ruta?.usaPasillo) pasos.push("Cruzá la pista y bajá por el pasillo central, el que arranca justo detrás de la mesa de egresados.");
   else if (ruta?.costado) pasos.push(`Cruzá la pista y bordeá las mesas por el costado ${ruta.costado}.`);
   else if (m.fila === 1) pasos.push("Cruzá la pista hasta la primera fila de mesas.");

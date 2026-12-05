@@ -19,7 +19,9 @@ const entre = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a)
 
 export async function crearVista3D(cont, salon) {
   const cfg = salon.cfg, S = cfg.escala_m_por_px, P = cfg.paredes, E = cfg.estacionamiento, TU = salon.tunel, T = TU, ini = cfg.entrada.inicio;
-  const rutaX1 = E.x2 + 24, rutaX2 = rutaX1 + 92;   // la Ruta 41 pasa por el costado derecho del estacionamiento
+  const rutaX1 = E.x2 + 24, rutaX2 = rutaX1 + 84;   // calle Carrasco (de tierra), a la derecha: por ahí se entra
+  const r41Y1 = P.y2 + 150, r41Y2 = r41Y1 + 92;      // Ruta 41: pasa del lado de las mesas
+  const c4X2 = P.x1 - 70, c4X1 = c4X2 - 84;          // calle 4 de Febrero, a la izquierda
   // Pasaje de píxeles del croquis a metros. El centro del salón queda en (0,0).
   const OX = (P.x1 + P.x2) / 2, OZ = (P.y1 + P.y2) / 2;
   const X = px => (px - OX) * S, Z = py => (py - OZ) * S;
@@ -104,7 +106,7 @@ export async function crearVista3D(cont, salon) {
   // ---------- PISO: un solo canvas con estacionamiento, ruta, pista, pasillo y alfombra ----------
   {
     const E = cfg.estacionamiento, pi = cfg.pista, pa = cfg.pasillo, Zm = cfg.recorrido.zona_mesas;
-    const FX0 = Math.min(P.x1, E.x1) - 72, FX1 = rutaX2 + 70, FY0 = Math.min(P.y1, E.y1) - 140, FY1 = Math.max(P.y2, E.y2) + 80, k = .8;
+    const FX0 = c4X1 - 70, FX1 = rutaX2 + 70, FY0 = Math.min(P.y1, E.y1) - 140, FY1 = r41Y2 + 70, k = .8;
     const [c, g] = lienzo(Math.round((FX1 - FX0) * k), Math.round((FY1 - FY0) * k));
     g.setTransform(k, 0, 0, k, -FX0 * k, -FY0 * k);
     g.fillStyle = "#0a1009"; g.fillRect(FX0, FY0, FX1 - FX0, FY1 - FY0);   // afuera: pasto de noche
@@ -117,10 +119,14 @@ export async function crearVista3D(cont, salon) {
       }
     };
     manchas(FX0, FY0, FX1, FY1, 120, 10, 40, ["rgba(20,34,16,.7)", "rgba(6,10,6,.6)"]);
-    // Ruta 41 (a la derecha, de arriba a abajo) con línea amarilla discontinua
-    g.fillStyle = "#141417"; g.fillRect(rutaX1, FY0, rutaX2 - rutaX1, FY1 - FY0);
+    // Calle Carrasco (de tierra, a la derecha) y Ruta 41 (asfalto, del lado de las mesas)
+    g.fillStyle = "#2e2519"; g.fillRect(rutaX1, FY0, rutaX2 - rutaX1, r41Y1 - FY0);
+    manchas(rutaX1, FY0, rutaX2, r41Y1, 70, 5, 16, ["rgba(70,56,38,.5)", "rgba(20,15,10,.45)"]);
+    g.fillStyle = "#2e2519"; g.fillRect(c4X1, FY0, c4X2 - c4X1, r41Y1 - FY0);
+    manchas(c4X1, FY0, c4X2, r41Y1, 70, 5, 16, ["rgba(70,56,38,.5)", "rgba(20,15,10,.45)"]);
+    g.fillStyle = "#141417"; g.fillRect(FX0, r41Y1, FX1 - FX0, r41Y2 - r41Y1);
     g.strokeStyle = "#c9a227"; g.lineWidth = 3; g.setLineDash([34, 26]);
-    g.beginPath(); g.moveTo((rutaX1 + rutaX2) / 2, FY0); g.lineTo((rutaX1 + rutaX2) / 2, FY1); g.stroke(); g.setLineDash([]);
+    g.beginPath(); g.moveTo(FX0, (r41Y1 + r41Y2) / 2); g.lineTo(FX1, (r41Y1 + r41Y2) / 2); g.stroke(); g.setLineDash([]);
     // Estacionamiento de TIERRA con algo de pasto (sin cocheras pintadas)
     g.fillStyle = "#2b2016"; g.fillRect(E.x1, E.y1, E.x2 - E.x1, E.y2 - E.y1);
     if (E.acceso) { const A = E.acceso; g.fillRect(A.x1, A.y1, A.x2 - A.x1, A.y2 - A.y1); manchas(A.x1, A.y1, A.x2, A.y2, 40, 6, 22, ["rgba(58,44,30,.55)", "rgba(38,58,24,.7)"]); }
@@ -291,7 +297,9 @@ export async function crearVista3D(cont, salon) {
   {
     const E = cfg.estacionamiento;
     carteles.push(cartel(E.nombre, X((E.x1 + E.x2) / 2), 3.4, Z((E.y1 + E.y2) / 2), 1.1));
-    carteles.push(cartel(E.ruta, X((rutaX1 + rutaX2) / 2), 1.6, Z(TU.a[1] + 120), .9, true));
+    carteles.push(cartel(E.calle || "CALLE CARRASCO", X((rutaX1 + rutaX2) / 2), 1.6, Z(TU.a[1] + 120), .85, true));
+    carteles.push(cartel(E.ruta, X((P.x1 + P.x2) / 2), 1.6, Z((r41Y1 + r41Y2) / 2), 1, true));
+    if (E.calleIzq) carteles.push(cartel(E.calleIzq, X((c4X1 + c4X2) / 2), 1.6, Z((P.y1 + P.y2) / 2), .8, true));
   }
   const cartelera = carteleraBienvenida(), lamparitas = cartelera.luces;
   { const p = new THREE.Vector3(0, T.alto_m + 7.5, 0); grupoTunel.localToWorld(p); carteles.push(cartel("ENTRADA", p.x, p.y, p.z, .8)); }
@@ -744,7 +752,7 @@ export async function crearVista3D(cont, salon) {
   // =====================================================================
   const LIM = { dMin: 12, dMax: 160, inclMax: 1.12 };
   const estado = { centro: new THREE.Vector3(), d: 60, giro: 0, incl: .8 };
-  const bordes = { x1: X(P.x1) - 4, x2: X(Math.max(P.x2, E.x2)), z1: Z(Math.min(P.y1, E.y1)) - 6, z2: Z(Math.max(P.y2, E.y2)) + 4 };
+  const bordes = { x1: X(P.x1) - 4, x2: X(Math.max(P.x2, E.x2)), z1: Z(Math.min(P.y1, E.y1)) - 6, z2: Z(r41Y2) };
   const mira = new THREE.Vector3();   // hacia dónde mira la cámara ahora
   function limitar() {
     estado.d = THREE.MathUtils.clamp(estado.d, LIM.dMin, LIM.dMax);
