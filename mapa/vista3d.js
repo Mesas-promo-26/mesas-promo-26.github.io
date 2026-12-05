@@ -123,10 +123,15 @@ export async function crearVista3D(cont, salon) {
     g.beginPath(); g.moveTo((rutaX1 + rutaX2) / 2, FY0); g.lineTo((rutaX1 + rutaX2) / 2, FY1); g.stroke(); g.setLineDash([]);
     // Estacionamiento de TIERRA con algo de pasto (sin cocheras pintadas)
     g.fillStyle = "#2b2016"; g.fillRect(E.x1, E.y1, E.x2 - E.x1, E.y2 - E.y1);
+    if (E.acceso) { const A = E.acceso; g.fillRect(A.x1, A.y1, A.x2 - A.x1, A.y2 - A.y1); manchas(A.x1, A.y1, A.x2, A.y2, 40, 6, 22, ["rgba(58,44,30,.55)", "rgba(38,58,24,.7)"]); }
     manchas(E.x1, E.y1, E.x2, E.y2, 140, 6, 26, ["rgba(58,44,30,.55)", "rgba(22,16,11,.5)", "rgba(70,54,36,.35)"]);   // tierra despareja
     // Huellas de autos hacia la entrada, más claras y gastadas
     g.strokeStyle = "rgba(78,60,40,.55)"; g.lineWidth = 10; g.lineCap = "round";
-    for (const d of [-15, 15]) { g.beginPath(); g.moveTo(rutaX1, ini[1] + 90 + d); g.quadraticCurveTo(ini[0] + 60, ini[1] + d, TU.a[0] - TU.ux * 30, TU.a[1] + d); g.stroke(); }
+    // de la ruta al estacionamiento, y del estacionamiento (atrás del escenario) por el costado hasta el túnel
+    for (const d of [-15, 15]) { g.beginPath(); g.moveTo(rutaX1, ini[1] - 120 + d); g.quadraticCurveTo(ini[0] + 80, ini[1] - 100 + d, ini[0] + d, ini[1]); g.stroke(); }
+    g.strokeStyle = "rgba(92,72,48,.6)"; g.lineWidth = 44;
+    g.beginPath(); g.moveTo(ini[0], ini[1]); g.quadraticCurveTo(ini[0], TU.a[1], TU.a[0] - TU.ux * 10, TU.a[1]); g.stroke();
+    g.strokeStyle = "rgba(78,60,40,.55)"; g.lineWidth = 10;
     // Matas de pasto, más en los bordes que en el medio
     manchas(E.x1, E.y1, E.x2, E.y1 + 40, 40, 6, 22, ["rgba(38,58,24,.85)", "rgba(28,44,18,.8)"]);
     manchas(E.x1, E.y1, E.x1 + 60, E.y2, 30, 6, 22, ["rgba(38,58,24,.85)", "rgba(28,44,18,.8)"]);
@@ -153,7 +158,7 @@ export async function crearVista3D(cont, salon) {
     g.fillStyle = "#e9b44c"; g.fillRect(pa.x1 + 4, pa.y1, 2, pa.y2 - pa.y1); g.fillRect(pa.x2 - 6, pa.y1, 2, pa.y2 - pa.y1);
     // Alfombra roja del túnel, desde el estacionamiento hasta la pista
     g.strokeStyle = "#6a0819"; g.lineWidth = TU.ancho - 16; g.lineCap = "butt";
-    g.beginPath(); g.moveTo(ini[0], ini[1]); g.lineTo(TU.b[0] + TU.ux * 20, TU.b[1] + TU.uy * 20); g.stroke();
+    g.beginPath(); g.moveTo(TU.a[0] - TU.ux * 24, TU.a[1] - TU.uy * 24); g.lineTo(TU.b[0] + TU.ux * 20, TU.b[1] + TU.uy * 20); g.stroke();
     // Sombras suaves pintadas en el piso (no cuestan nada al moverse): debajo de cada mesa
     for (const m of salon.mesas) {
       const sg = g.createRadialGradient(m.x, m.y + 2, m.r * .7, m.x, m.y + 2, m.r * 1.4);
@@ -285,8 +290,8 @@ export async function crearVista3D(cont, salon) {
   carteles.push(cartel(cfg.pasillo.nombre, X((cfg.pasillo.x1 + cfg.pasillo.x2) / 2), 1.8, Z(cfg.pasillo.y2) - 1.5, .75));
   {
     const E = cfg.estacionamiento;
-    carteles.push(cartel(E.nombre, X((E.x1 + E.x2) / 2), 3, Z((ini[1] + E.y2) / 2 + 60), 1));
-    carteles.push(cartel(E.ruta, X((rutaX1 + rutaX2) / 2), 1.6, Z((ini[1] + E.y2) / 2 + 200), .9, true));
+    carteles.push(cartel(E.nombre, X((E.x1 + E.x2) / 2), 3.4, Z((E.y1 + E.y2) / 2), 1.1));
+    carteles.push(cartel(E.ruta, X((rutaX1 + rutaX2) / 2), 1.6, Z(TU.a[1] + 120), .9, true));
   }
   const cartelera = carteleraBienvenida(), lamparitas = cartelera.luces;
   { const p = new THREE.Vector3(0, T.alto_m + 7.5, 0); grupoTunel.localToWorld(p); carteles.push(cartel("ENTRADA", p.x, p.y, p.z, .8)); }
@@ -337,15 +342,16 @@ export async function crearVista3D(cont, salon) {
       const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / l2));
       return Math.hypot(x - ax - dx * t, y - ay - dy * t);
     };
-    for (const cx of [E.x1 + 75, E.x2 - 95]) for (let y = E.y1 + 40; y <= E.y2 - 40; y += 56)
-      if ((cx * 7 + y) % 5 > 1 && distAlPaso(cx, y) > 85 && Math.abs(y - ini[1]) > 70) lugares.push([cx, y]);
+    // Hileras de autos en el estacionamiento de atrás del escenario, dejando libre el paso hacia el túnel
+    for (let y = E.y1 + 70; y <= E.y2 - 50; y += 118) for (let x = E.x1 + 45; x <= E.x2 - 40; x += 56)
+      if (Math.abs(x * 7 + y * 3) % 7 > 2 && distAlPaso(x, y) > 90 && Math.hypot(x - ini[0], y - ini[1]) > 110) lugares.push([x, y]);
     const cuerpo = new THREE.InstancedMesh(new THREE.BoxGeometry(1.8, .7, 4.2), mat(0xffffff), lugares.length);
     const cabina = new THREE.InstancedMesh(new THREE.BoxGeometry(1.6, .55, 2.1), mat(0xffffff), lugares.length);
     const m4 = new THREE.Matrix4(), c = new THREE.Color(), tonos = [0x2a2a30, 0x3a3d44, 0x15151a, 0x5a0a14, 0x8c8f96, 0x1c2433];
     const base4 = new THREE.Matrix4(), off = new THREE.Matrix4();
     lugares.forEach(([x, y], i) => {
       // en la tierra cada uno estaciona como puede: un poco corridos y torcidos
-      const giro = Math.PI / 2 + Math.sin(i * 12.9) * .25, ox = Math.sin(i * 7.3) * 8, oy = Math.cos(i * 5.1) * 10;
+      const giro = (i % 2) * Math.PI + Math.sin(i * 12.9) * .2, ox = Math.sin(i * 7.3) * 8, oy = Math.cos(i * 5.1) * 10;
       base4.makeRotationY(giro).setPosition(X(x + ox), 0, Z(y + oy));
       cuerpo.setMatrixAt(i, m4.multiplyMatrices(base4, off.makeTranslation(0, .55, 0)));
       cabina.setMatrixAt(i, m4.multiplyMatrices(base4, off.makeTranslation(0, 1.15, .2)));
@@ -525,7 +531,7 @@ export async function crearVista3D(cont, salon) {
     const malla = new THREE.Mesh(geo, matCinta); malla.frustumCulled = false; malla.renderOrder = 2;
     scene.add(malla);
     // Metros de túnel: ahí la cámara va bajita, después se eleva
-    const metrosTunel = Math.hypot(TU.b[0] - ini[0], TU.b[1] - ini[1]) * S;
+    const metrosTunel = (Math.hypot(TU.a[0] - ini[0], TU.a[1] - ini[1]) + TU.largo) * S;
     ruta = { malla, largo, puntoEn, metrosTunel };
   }
 

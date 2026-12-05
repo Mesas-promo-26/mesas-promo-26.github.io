@@ -25,13 +25,14 @@ export function crearVista2D(cont, salon) {
     g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = "#050203"; g.fillRect(0, 0, cv.width, cv.height);
     g.setTransform(k, 0, 0, k, ox, oy);
     g.fillStyle = "#2b2016"; rect(Math.max(E.x1, VX0), Math.max(E.y1, VY0), Math.min(E.x2, VX1), Math.min(E.y2, VY1));   // estacionamiento de tierra
+    if (E.acceso) rect(Math.max(E.acceso.x1, VX0), E.acceso.y1, Math.min(E.acceso.x2, VX1), E.acceso.y2);
     g.fillStyle = "#120709"; rect(P.x1, P.y1, P.x2, P.y2);
     g.strokeStyle = "#ff2440"; g.lineWidth = 3; g.strokeRect(P.x1, P.y1, P.x2 - P.x1, P.y2 - P.y1);
     g.fillStyle = "#1d0a10"; rect(cfg.pista.x1, cfg.pista.y1, cfg.pista.x2, cfg.pista.y2);
     g.fillStyle = "#5a0616"; rect(cfg.pasillo.x1 + 4, cfg.pasillo.y1, cfg.pasillo.x2 - 4, cfg.pasillo.y2);
     // Túnel (en la dirección que tenga): alfombra y aros
     g.strokeStyle = "#5a1a24"; g.lineWidth = T.ancho; g.lineCap = "butt";
-    g.beginPath(); g.moveTo(ini[0], ini[1]); g.lineTo(T.b[0], T.b[1]); g.stroke();
+    g.beginPath(); g.moveTo(T.a[0], T.a[1]); g.lineTo(T.b[0], T.b[1]); g.stroke();
     g.strokeStyle = "#d7263d"; g.lineWidth = 4;
     for (let i = 0; i < T.arcos; i++) {
       const f = i / (T.arcos - 1), cx = T.a[0] + (T.b[0] - T.a[0]) * f, cy = T.a[1] + (T.b[1] - T.a[1]) * f;

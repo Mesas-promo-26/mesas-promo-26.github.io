@@ -140,7 +140,7 @@ function armarGrilla(cfg, mesas, T) {
     const enSalon = x > P.x1 + m && x < P.x2 - m && y > P.y1 + m && y < P.y2 - m;
     const [lo, co] = T.local(x, y);   // a lo largo del túnel / de costado
     const enTunel = Math.abs(co) < mt - m && lo > -40 && lo < T.largo;
-    const enEstac = dentro(x, y, E);
+    const enEstac = dentro(x, y, E) || (E.acceso && dentro(x, y, E.acceso));   // estacionamiento y el costado del salón
     let libre = enSalon || enTunel || enEstac;
     // Las paredes del túnel: no se puede entrar al túnel de costado
     if (libre && lo > -4 && lo < T.largo && Math.abs(Math.abs(co) - mt) < m + 3) libre = false;
@@ -223,7 +223,9 @@ export function calcularRuta(salon, mesa) {
   const T = salon.tunel;
   const enTunel = p => { const [lo, co] = T.local(p[0], p[1]); return lo > -40 && lo <= T.largo && Math.abs(co) < T.mt; };
   let ultimo = -1; pts.forEach((p, k) => { if (enTunel(p)) ultimo = k; });
-  if (ultimo >= 0 && ultimo < pts.length - 1) pts = [pts[0], [...T.b], ...pts.slice(ultimo + 1)];
+  // ...y se llega derecho a la boca (no se corta en diagonal por la pared del túnel)
+  const antes = [T.a[0] - T.ux * 50, T.a[1] - T.uy * 50];
+  if (ultimo >= 0 && ultimo < pts.length - 1) pts = [pts[0], antes, [...T.a], [...T.b], ...pts.slice(ultimo + 1)];
   const suave = redondearEsquinas(pts, 26);
   return { puntos: suave, ...analizar(cfg, suave) };
 }
@@ -302,7 +304,7 @@ const ORD = ["", "1ra", "2da", "3ra", "4ta", "5ta", "6ta", "7ma", "8va", "9na", 
 
 export function indicaciones(mesas, ruta) {
   const m = mesas[0], pasos = [];
-  pasos.push("Desde el estacionamiento, sobre la Ruta 41, entrá por el túnel de aros que está al costado del salón.");
+  pasos.push("Desde el estacionamiento (atrás del escenario), caminá por el costado derecho del salón y entrá por el túnel de aros.");
   if (ruta?.usaPasillo) pasos.push("Cruzá la pista y bajá por el pasillo central, el que arranca justo detrás de la mesa de egresados.");
   else if (ruta?.costado) pasos.push(`Cruzá la pista y bordeá las mesas por el costado ${ruta.costado}.`);
   else if (m.fila === 1) pasos.push("Cruzá la pista hasta la primera fila de mesas.");
