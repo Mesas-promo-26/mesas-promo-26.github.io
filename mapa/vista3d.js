@@ -97,16 +97,42 @@ export async function crearVista3D(cont, salon) {
     const FX0 = -60, FX1 = 1220, FY0 = E.y1 - 140, FY1 = P.y2 + 80, k = .8;
     const [c, g] = lienzo(Math.round((FX1 - FX0) * k), Math.round((FY1 - FY0) * k));
     g.setTransform(k, 0, 0, k, -FX0 * k, -FY0 * k);
-    g.fillStyle = "#060708"; g.fillRect(FX0, FY0, FX1 - FX0, FY1 - FY0);
+    g.fillStyle = "#0a1009"; g.fillRect(FX0, FY0, FX1 - FX0, FY1 - FY0);   // afuera: pasto de noche
+    // Azar "fijo": el terreno se ve siempre igual
+    let semilla = 7; const azar = () => ((semilla = (semilla * 16807) % 2147483647) / 2147483647);
+    const manchas = (x1, y1, x2, y2, n, r1, r2, colores) => {
+      for (let i = 0; i < n; i++) {
+        g.fillStyle = colores[i % colores.length];
+        g.beginPath(); g.ellipse(x1 + azar() * (x2 - x1), y1 + azar() * (y2 - y1), r1 + azar() * (r2 - r1), (r1 + azar() * (r2 - r1)) * .6, azar() * 3, 0, 7); g.fill();
+      }
+    };
+    manchas(FX0, FY0, FX1, P.y1, 90, 10, 40, ["rgba(20,34,16,.7)", "rgba(6,10,6,.6)"]);
     // Ruta 41
     const ry = E.y1 - 115;
     g.fillStyle = "#141417"; g.fillRect(FX0, ry, FX1 - FX0, 90);
     g.strokeStyle = "#c9a227"; g.lineWidth = 3; g.setLineDash([34, 26]);
     g.beginPath(); g.moveTo(FX0, ry + 45); g.lineTo(FX1, ry + 45); g.stroke(); g.setLineDash([]);
-    // Estacionamiento con cocheras pintadas
-    g.fillStyle = "#101013"; g.fillRect(E.x1, E.y1, E.x2 - E.x1, E.y2 - E.y1);
-    g.strokeStyle = "rgba(255,255,255,.32)"; g.lineWidth = 2;
-    for (const fy of [E.y1 + 15, E.y1 + 225]) for (let x = E.x1 + 20; x <= E.x2 - 20; x += 56) { g.beginPath(); g.moveTo(x, fy); g.lineTo(x, fy + 100); g.stroke(); }
+    // Postes de luz del estacionamiento (dónde van; se usan abajo también para los postes en 3D)
+    var postes = [[E.x1 + 90, E.y1 + 170], [E.x1 + 360, E.y1 + 170], [T.x - 140, E.y1 + 170], [E.x2 - 40, E.y1 + 170]];
+    // Estacionamiento de TIERRA con algo de pasto (sin cocheras pintadas)
+    g.fillStyle = "#2b2016"; g.fillRect(E.x1, E.y1, E.x2 - E.x1, E.y2 - E.y1);
+    manchas(E.x1, E.y1, E.x2, E.y2, 140, 6, 26, ["rgba(58,44,30,.55)", "rgba(22,16,11,.5)", "rgba(70,54,36,.35)"]);   // tierra despareja
+    // Huellas de autos hacia la entrada, más claras y gastadas
+    g.strokeStyle = "rgba(78,60,40,.55)"; g.lineWidth = 10; g.lineCap = "round";
+    for (const dx of [-14, 14]) { g.beginPath(); g.moveTo(T.x + dx, E.y1 - 40); g.bezierCurveTo(T.x + dx - 60, E.y1 + 120, T.x + dx + 20, E.y2 - 120, T.x + dx, E.y2); g.stroke(); }
+    // Matas de pasto, más en los bordes que en el medio
+    manchas(E.x1, E.y1, E.x2, E.y1 + 40, 40, 6, 22, ["rgba(38,58,24,.85)", "rgba(28,44,18,.8)"]);
+    manchas(E.x1, E.y1, E.x1 + 60, E.y2, 30, 6, 22, ["rgba(38,58,24,.85)", "rgba(28,44,18,.8)"]);
+    manchas(E.x1, E.y1, E.x2, E.y2, 60, 3, 10, ["rgba(44,66,28,.75)", "rgba(30,48,20,.7)"]);
+    manchas(E.x1, E.y2 - 30, E.x2, E.y2, 30, 5, 16, ["rgba(38,58,24,.8)"]);
+    // Charcos de luz cálida debajo de cada poste: así se ve que es tierra
+    g.globalCompositeOperation = "lighter";
+    for (const [px, py] of postes) {
+      const lz = g.createRadialGradient(px, py, 0, px, py, 190);
+      lz.addColorStop(0, "rgba(150,105,55,.55)"); lz.addColorStop(.5, "rgba(90,60,30,.22)"); lz.addColorStop(1, "rgba(60,40,20,0)");
+      g.fillStyle = lz; g.fillRect(px - 190, py - 190, 380, 380);
+    }
+    g.globalCompositeOperation = "source-over";
     // Piso del salón y alfombra de la zona de mesas
     g.fillStyle = "#120709"; g.fillRect(P.x1, P.y1, P.x2 - P.x1, P.y2 - P.y1);
     g.fillStyle = "#190a0e"; g.fillRect(Zm.x1, Zm.y1, Zm.x2 - Zm.x1, Zm.y2 - Zm.y1);
@@ -248,12 +274,25 @@ export async function crearVista3D(cont, salon) {
     const cuerpo = new THREE.InstancedMesh(new THREE.BoxGeometry(1.8, .7, 4.2), mat(0xffffff), lugares.length);
     const cabina = new THREE.InstancedMesh(new THREE.BoxGeometry(1.6, .55, 2.1), mat(0xffffff), lugares.length);
     const m4 = new THREE.Matrix4(), c = new THREE.Color(), tonos = [0x2a2a30, 0x3a3d44, 0x15151a, 0x5a0a14, 0x8c8f96, 0x1c2433];
+    const base4 = new THREE.Matrix4(), off = new THREE.Matrix4();
     lugares.forEach(([x, y], i) => {
-      m4.makeTranslation(X(x), .55, Z(y)); cuerpo.setMatrixAt(i, m4);
-      m4.makeTranslation(X(x), 1.15, Z(y) + .2); cabina.setMatrixAt(i, m4);
+      // en la tierra cada uno estaciona como puede: un poco corridos y torcidos
+      const giro = Math.sin(i * 12.9) * .28, ox = Math.sin(i * 7.3) * 8, oy = Math.cos(i * 5.1) * 10;
+      base4.makeRotationY(giro).setPosition(X(x + ox), 0, Z(y + oy));
+      cuerpo.setMatrixAt(i, m4.multiplyMatrices(base4, off.makeTranslation(0, .55, 0)));
+      cabina.setMatrixAt(i, m4.multiplyMatrices(base4, off.makeTranslation(0, 1.15, .2)));
       c.set(tonos[i % tonos.length]); cuerpo.setColorAt(i, c); cabina.setColorAt(i, c.multiplyScalar(.6));
     });
     scene.add(cuerpo, cabina);
+    // Postes de luz: un solo objeto para todos + un brillo cálido arriba de cada uno
+    const palo = new THREE.InstancedMesh(new THREE.CylinderGeometry(.09, .12, 7, 6), mat(0x2a2a2e), postes.length);
+    postes.forEach(([x, y], i) => { palo.setMatrixAt(i, m4.makeTranslation(X(x), 3.5, Z(y))); });
+    scene.add(palo);
+    for (const [x, y] of postes) {
+      const foco = new THREE.Mesh(new THREE.BoxGeometry(.7, .18, .35), new THREE.MeshBasicMaterial({ color: 0xffe2b0 }));
+      foco.position.set(X(x), 7, Z(y)); scene.add(foco);
+      const h = halo(4, .5); h.material.color.set(0xffc27a); h.position.set(X(x), 6.9, Z(y)); scene.add(h);
+    }
   }
 
   await ceder();

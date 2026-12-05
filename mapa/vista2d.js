@@ -24,7 +24,7 @@ export function crearVista2D(cont, salon) {
   function dibujar() {
     g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = "#050203"; g.fillRect(0, 0, cv.width, cv.height);
     g.setTransform(k, 0, 0, k, ox, oy);
-    g.fillStyle = "#101013"; rect(E.x1, VY0, E.x2, E.y2);
+    g.fillStyle = "#2b2016"; rect(E.x1, VY0, E.x2, E.y2);   // estacionamiento de tierra
     g.fillStyle = "#120709"; rect(P.x1, P.y1, P.x2, P.y2);
     g.strokeStyle = "#ff2440"; g.lineWidth = 3; g.strokeRect(P.x1, P.y1, P.x2 - P.x1, P.y2 - P.y1);
     g.fillStyle = "#1d0a10"; rect(cfg.pista.x1, cfg.pista.y1, cfg.pista.x2, cfg.pista.y2);
