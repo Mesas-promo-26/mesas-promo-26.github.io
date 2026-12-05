@@ -90,7 +90,6 @@ async function armar() {
 // El salón se arma recién cuando hay resultado y dejó de tipear.
 window.precargarMapa = () => {
   const urls = ["https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js",
-    "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/controls/OrbitControls.js",
     new URL("./logica.js", import.meta.url).href, new URL("./vista3d.js", import.meta.url).href, new URL("../salon.json", import.meta.url).href];
   for (const href of urls) { const l = document.createElement("link"); l.rel = "prefetch"; l.href = href; if (href.includes("jsdelivr")) l.crossOrigin = "anonymous"; document.head.append(l); }
 };
