@@ -12,6 +12,7 @@
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>♥</text></svg>">
 <style>[hidden]{display:none!important} img{max-width:100%} :root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}</style>
 <title>Mesas Promo 2026</title>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..900&family=Saira:ital,wght@1,800;1,900&display=swap">
@@ -241,6 +242,33 @@ h1 { background: linear-gradient(105deg, transparent 38%, rgba(255,255,255,.95) 
   .tabla tr { break-inside: avoid; }
   .tabla td .dot { print-color-adjust: exact; -webkit-print-color-adjust: exact; box-shadow: none; }
 }
+/* Mapa 3D del salón: cómo llegar a la mesa */
+.mapa { gap: 14px; }
+.mapa-vista { position: relative; height: min(70vh, 560px); min-height: 340px; margin-inline: -8px; border-radius: 18px; overflow: hidden; background: #050203;
+  border: 1px solid rgba(255,70,92,.35); box-shadow: 0 0 0 1px rgba(255,36,64,.12), 0 0 40px -10px rgba(255,36,64,.45), inset 0 0 40px rgba(0,0,0,.6); }
+.mapa-vista canvas { display: block; width: 100%; height: 100%; }
+.mapa-vista.cargando::after { content: "Armando el salón…"; position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); font-weight: 700; font-size: 15px;
+  background: radial-gradient(60% 50% at 50% 50%, rgba(255,36,64,.14), transparent 70%); }
+.mapa-ayuda { position: absolute; left: 50%; bottom: 10px; translate: -50% 0; margin: 0; padding: 6px 12px; border-radius: 999px; font-size: 12px; font-weight: 700; color: #ffd6dc; width: max-content; max-width: calc(100% - 20px); text-align: center; line-height: 1.3;
+  background: rgba(5,2,3,.72); border: 1px solid rgba(255,70,92,.35); pointer-events: none; opacity: .95; transition: opacity .4s; }
+.mapa.libre .mapa-ayuda { animation: ayudaSale .6s 4s ease-out forwards; }
+@keyframes ayudaSale { to { opacity: 0; } }
+.mapa:not(.libre) .mapa-ayuda .libre-txt, .mapa.libre .mapa-ayuda .anim-txt, .plano2d .mapa-ayuda { display: none; }
+.mapa-botones { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.mapa-botones button { min-height: 48px; padding: 8px 10px; border-radius: 14px; font-weight: 800; font-size: 13.5px; line-height: 1.15; color: #fff;
+  background: linear-gradient(180deg, rgba(40,13,18,.8), rgba(16,5,8,.85)); border: 1px solid rgba(255,70,92,.4); box-shadow: inset 0 1px 0 rgba(255,255,255,.07); transition: background .15s, box-shadow .15s, transform .12s; }
+.mapa-botones button:first-child { background: linear-gradient(180deg, #ff4a60 0%, #e0102c 55%, #a80018 100%); border-color: #ff9aa6; box-shadow: inset 0 1px 0 rgba(255,255,255,.45), 0 0 20px rgba(255,36,64,.45); }
+.mapa-botones button:active { transform: scale(.97); }
+.plano2d .mapa-botones { grid-template-columns: 1fr; }
+.plano2d #mapa-arriba, .plano2d #mapa-3d { display: none; }
+.pasos { margin: 0; padding: 0; list-style: none; counter-reset: paso; display: grid; gap: 10px; }
+.pasos li { counter-increment: paso; position: relative; padding: 2px 0 2px 44px; color: #eadbde; font-size: 15px; }
+.pasos li::before { content: counter(paso); position: absolute; left: 0; top: 0; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center;
+  font-family: var(--display); font-style: italic; font-weight: 900; font-size: 16px; color: #fff; background: #0b0304; border: 1.5px solid rgba(255,70,92,.8); box-shadow: 0 0 14px rgba(255,36,64,.45); }
+.mapa-aviso:empty { display: none; }
+.mapa-aviso { margin: 0; color: #ffc2ca; font-size: 14px; }
+.results .card.elegible { cursor: pointer; }
+@media (max-width: 620px) { .mapa-vista { height: 64vh; margin-inline: -6px; } .mapa-botones button { font-size: 12.5px; } }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 @media (max-width: 620px) {
@@ -303,6 +331,23 @@ h1 { background: linear-gradient(105deg, transparent 38%, rgba(255,255,255,.95) 
 <main class="inner">
   <section class="results" id="results" aria-live="polite"></section>
 
+  <section class="salon mapa" id="mapa" aria-labelledby="mapa-tit" hidden>
+    <div class="shead">
+      <div><h2 id="mapa-tit">Cómo llegar a tu mesa</h2><p>El recorrido desde la entrada, paso a paso.</p></div>
+      <span class="cupo" id="mapa-num"></span>
+    </div>
+    <div class="mapa-vista cargando" id="mapa-vista">
+      <p class="mapa-ayuda" aria-hidden="true"><span class="anim-txt">Tocá el mapa para saltar al final</span><span class="libre-txt">Deslizá de costado para girar · pellizcá para acercar</span></p>
+    </div>
+    <p class="mapa-aviso" id="mapa-aviso" role="status"></p>
+    <div class="mapa-botones">
+      <button type="button" id="mapa-repetir">Ver recorrido de nuevo</button>
+      <button type="button" id="mapa-arriba">Vista desde arriba</button>
+      <button type="button" id="mapa-3d">Vista 3D</button>
+    </div>
+    <ol class="pasos" id="mapa-pasos"></ol>
+  </section>
+
   <footer>¿No encontrás al egresado? Consultá con la organización de la promo en la entrada.</footer>
 </main>
 
@@ -352,10 +397,10 @@ let busqueda = 0;
 async function buscar() {
   const t = norm(q.value), yo = ++busqueda;
   $("clear").hidden = !q.value;
-  if (!t) { ultimaClave = null; results.innerHTML = `<p class="tip">Escribí el apellido completo y tocá <b>&nbsp;Buscar</b>.</p>`; return; }
+  if (!t) { ultimaClave = null; sinMapa(); results.innerHTML = `<p class="tip">Escribí el apellido completo y tocá <b>&nbsp;Buscar</b>.</p>`; return; }
   if (estado === "cargando") { results.innerHTML = cargandoHTML; await cargarSorteo(); if (yo !== busqueda) return; }
-  if (estado === "error") { results.innerHTML = `<div class="vacio"><strong>No se pudo cargar</strong><p>Revisá la conexión y probá de nuevo en un momento.</p></div>`; return; }
-  if (estado === "pendiente") { results.innerHTML = `<div class="vacio"><strong>Todavía no se hizo el sorteo</strong><p>Los números de mesa se publican apenas se sortean. Volvé a entrar más tarde.</p></div>`; return; }
+  if (estado === "error") { sinMapa(); results.innerHTML = `<div class="vacio"><strong>No se pudo cargar</strong><p>Revisá la conexión y probá de nuevo en un momento.</p></div>`; return; }
+  if (estado === "pendiente") { sinMapa(); results.innerHTML = `<div class="vacio"><strong>Todavía no se hizo el sorteo</strong><p>Los números de mesa se publican apenas se sortean. Volvé a entrar más tarde.</p></div>`; return; }
   if (!results.querySelector(".card")) results.innerHTML = cargandoHTML;
   const palabras = t.split(" ").filter(w => w.length >= 2);
   const terminos = [...new Set([t, ...palabras.filter(w => w.length >= 3)])];
@@ -376,12 +421,27 @@ async function buscar() {
   if (clave && clave === ultimaClave) return;
   ultimaClave = clave;
   if (!lista.length) {
+    sinMapa();
     results.innerHTML = `<div class="vacio${tiembla ? " tiembla" : ""}"><strong>No encontramos «${esc(q.value.trim())}»</strong><p>Escribí el apellido completo, tal como está en la lista de la promo. Si es un apellido compuesto, probá con una sola de sus partes.</p></div>`;
     return;
   }
-  results.innerHTML = `<div class="rhead"><span><strong>${lista.length}</strong> ${lista.length === 1 ? "familia" : "familias con ese apellido"}</span></div>` + lista.map(tarjeta).join("");
+  results.innerHTML = `<div class="rhead"><span><strong>${lista.length}</strong> ${lista.length === 1 ? "familia" : "familias con ese apellido"}</span>${lista.length > 1 ? "<span>Tocá una familia para ver su recorrido</span>" : ""}</div>` + lista.map(tarjeta).join("");
   revelar();
+  // Mapa 3D: arranca con la primera familia; si hay varias, se elige tocando la tarjeta
+  familiasMapa = lista;
+  elegirFamilia(0);
 }
+let familiasMapa = [];
+function elegirFamilia(i) {
+  const cards = [...results.querySelectorAll(".card")];
+  cards.forEach((c, k) => { c.classList.toggle("on", familiasMapa.length > 1 && k === i); c.classList.toggle("elegible", familiasMapa.length > 1); });
+  if (window.mostrarMapa) window.mostrarMapa(familiasMapa[i]); else window.mapaPendiente = familiasMapa[i];
+}
+function sinMapa() { familiasMapa = []; window.mapaPendiente = null; if (window.ocultarMapa) window.ocultarMapa(); }
+results.addEventListener("click", e => {
+  const card = e.target.closest(".card"); if (!card || familiasMapa.length < 2) return;
+  elegirFamilia([...results.querySelectorAll(".card")].indexOf(card));
+});
 const cargandoHTML = `<div class="buscando" role="status"><span class="ficha-gira" aria-hidden="true"></span>Buscando la mesa…</div>`;
 let ultimaClave = null, tiembla = false;
 const motion = !matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -443,6 +503,14 @@ function animarFx() {
   if (piezas.length) requestAnimationFrame(animarFx); else { fctx.clearRect(0, 0, fx.width, fx.height); fxCorriendo = false; }
 }
 
+// La portada solo se anima mientras se ve (así el mapa 3D tiene todo el celular para él)
+let heroVisible = true;
+new IntersectionObserver(([e]) => {
+  heroVisible = e.isIntersecting;
+  const vid = document.getElementById("fondo");
+  if (!heroVisible) vid.pause(); else if (motion && document.activeElement !== q) { const p = vid.play(); if (p && p.catch) p.catch(() => {}); }
+}).observe(document.querySelector(".hero"));
+
 // Chispas flotando en la portada (livianas: imagen precalculada, 20 a 30 fps, en pausa mientras se escribe)
 (function chispas() {
   const cv = $("chispas"); if (!motion || !cv) return;
@@ -455,7 +523,7 @@ function animarFx() {
   addEventListener("resize", medir);
   (function loop(t) {
     requestAnimationFrame(loop);
-    if (document.visibilityState !== "visible" || document.activeElement === q || t - ult < 40) return;
+    if (!heroVisible || document.visibilityState !== "visible" || document.activeElement === q || t - ult < 40) return;
     ult = t; ctx.clearRect(0, 0, W, H);
     for (let i = 0; i < ps.length; i++) {
       const p = ps[i]; p.y -= p.v; p.x += Math.sin(t / 1400 + p.fase) * .3;
@@ -474,6 +542,7 @@ $("clear").addEventListener("click", () => { q.value = ""; ultimaClave = null; b
 const v = $("fondo");
 if (matchMedia("(prefers-reduced-motion: reduce)").matches) { v.removeAttribute("autoplay"); v.pause(); }
 else { const p = v.play(); if (p && p.catch) p.catch(() => {}); }
+q.addEventListener("focus", () => { window.precargarMapa && window.precargarMapa(); }, { once: true });
 q.addEventListener("focus", () => { if (matchMedia("(max-width: 700px)").matches) v.pause(); });
 q.addEventListener("blur", () => { if (motion) { const p = v.play(); if (p && p.catch) p.catch(() => {}); } });
 v.addEventListener("playing", () => { const im = document.querySelector(".hero .poster"); if (im) im.hidden = true; });
@@ -481,6 +550,10 @@ v.addEventListener("playing", () => { const im = document.querySelector(".hero .
 buscar();
 cargarSorteo();
 setInterval(() => { if (document.visibilityState === "visible") cargarSorteo(); }, 60000);
+</script>
+<script type="module">
+  import "./mapa/mapa.js";
+  if (window.mapaPendiente) window.mostrarMapa(window.mapaPendiente);
 </script>
 
 </body>

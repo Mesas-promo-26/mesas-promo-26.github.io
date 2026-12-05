@@ -1,0 +1,71 @@
+{
+  "_LEEME": "Plano del salón. Todo está en píxeles del croquis (1160 x 1445). 1 px = 0,05 m. Para mover algo, cambiá sus números acá y recargá la página.",
+
+  "escala_m_por_px": 0.05,
+
+  "paredes": { "x1": 12, "y1": 100, "x2": 1122, "y2": 1325, "alto_m": 1.2 },
+
+  "estacionamiento": { "nombre": "ESTACIONAMIENTO", "x1": 280, "y1": -300, "x2": 1160, "y2": 92, "ruta": "RUTA 41" },
+
+  "entrada": {
+    "_LEEME": "El recorrido arranca en 'inicio' (en el estacionamiento), cruza el túnel y entra a la pista. x = centro del túnel; y1 = boca (afuera), y2 = salida a la pista.",
+    "inicio": [945, 40],
+    "tunel": { "x": 945, "y1": 80, "y2": 240, "ancho": 76, "arcos": 10, "alto_m": 3.2 }
+  },
+
+  "zonas": [
+    { "id": "escenario", "nombre": "ESCENARIO", "tipo": "escenario", "x1": 283, "y1": 121, "x2": 653, "y2": 188, "alto_m": 1.0 },
+    { "id": "fotos", "nombre": "FOTOS", "tipo": "fotos", "x1": 673, "y1": 140, "x2": 800, "y2": 179, "alto_m": 2.2 },
+    { "id": "barra", "nombre": "BARRA", "tipo": "barra", "cx": 205, "cy": 286, "largo": 234, "ancho": 57, "angulo": -30, "alto_m": 1.1 },
+    { "id": "banos-izq", "nombre": "BAÑOS", "tipo": "banos", "x1": 20, "y1": 374, "x2": 68, "y2": 530, "alto_m": 2.4 },
+    { "id": "banos-der", "nombre": "BAÑOS", "tipo": "banos", "x1": 1063, "y1": 433, "x2": 1111, "y2": 589, "alto_m": 2.4 },
+    { "id": "carro", "nombre": "CARRO", "tipo": "carro", "x1": 1063, "y1": 647, "x2": 1111, "y2": 764, "alto_m": 1.4 },
+    { "id": "egresados", "nombre": "MESA EGRESADOS", "tipo": "mesa-larga", "x1": 429, "y1": 764, "x2": 721, "y2": 802, "alto_m": 0.78 },
+    { "id": "profes", "nombre": "MESA PROFES", "tipo": "mesa-larga", "x1": 71, "y1": 823, "x2": 105, "y2": 1006, "alto_m": 0.78 }
+  ],
+
+  "pista": { "nombre": "PISTA", "x1": 110, "y1": 200, "x2": 1050, "y2": 755 },
+  "pasillo": { "nombre": "PASILLO CENTRAL", "x1": 556, "y1": 802, "x2": 624, "y2": 1325 },
+
+  "mesas": {
+    "_LEEME": "153 mesas redondas. 'filas' dice, para cada fila (de la pista hacia el fondo), desde qué columna hasta qué columna hay mesa. Para mover o sacar una mesa puntual usá 'ajustes' con su código (lado-fila-columna, ej. I-3-5 o D-10-8).",
+    "diametro": 38,
+    "filas_y": [841, 889, 938, 987, 1036, 1085, 1134, 1183, 1231, 1280],
+    "lados": {
+      "izquierdo": {
+        "columnas_x": [127, 178, 228, 279, 330, 380, 431, 482],
+        "filas": [[2, 8], [2, 8], [2, 8], [2, 8], [1, 8], [1, 8], [1, 8], [1, 8], [1, 8], [1, 5]]
+      },
+      "derecho": {
+        "columnas_x": [672, 723, 774, 825, 875, 926, 977, 1027],
+        "filas": [[1, 8], [1, 8], [1, 8], [1, 8], [1, 8], [1, 8], [1, 8], [1, 8], [1, 8], [1, 8]]
+      }
+    },
+    "ajustes": {
+      "_ejemplo_mover": "\"I-3-5\": { \"x\": 335, \"y\": 940 }",
+      "_ejemplo_sacar": "\"D-10-8\": null"
+    },
+    "extra": []
+  },
+
+  "numeracion": {
+    "_LEEME": "PROVISORIA. Así se numera automáticamente. Si llenás 'lista' (códigos en orden: el primero es la mesa 1), manda la lista. 'cambios' pisa números sueltos: { \"I-1-2\": 40 }.",
+    "empieza_en": 1,
+    "orden_lados": ["izquierdo", "derecho"],
+    "filas": "desde-la-pista",
+    "dentro_de_fila": "izquierda-a-derecha",
+    "zigzag": false,
+    "lista": [],
+    "cambios": {}
+  },
+
+  "recorrido": {
+    "_LEEME": "Ajustes del camino. 'costo_entre_mesas' alto = prefiere ir por la pista y el pasillo central antes que meterse entre mesas.",
+    "celda": 5,
+    "margen_obstaculos": 6,
+    "margen_mesas": 0,
+    "llegada": 9,
+    "costo_entre_mesas": 3.5,
+    "zona_mesas": { "x1": 100, "y1": 822, "x2": 1050, "y2": 1305 }
+  }
+}

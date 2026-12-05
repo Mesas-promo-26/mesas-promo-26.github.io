@@ -1,0 +1,767 @@
+// =====================================================================
+// vista3d.js — El salón en 3D con Three.js.
+// Pensado para celulares baratos: materiales simples (sin sombras ni
+// postprocesado), las 153 mesas en UN solo objeto (InstancedMesh), los
+// números de todas las mesas en UNA sola textura, y la calidad (pixelRatio)
+// baja sola si el celular no llega a ~45 cuadros por segundo.
+// =====================================================================
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+
+const ROJO = 0xff2440, FONDO = 0x050203;
+const suave = t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;   // curva de aceleración
+// Deja respirar al celular entre pedazo y pedazo del armado (así nada se traba)
+const ceder = () => new Promise(r => globalThis.scheduler?.yield ? scheduler.yield().then(r) : setTimeout(r, 0));
+const entre = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+
+export async function crearVista3D(cont, salon) {
+  const cfg = salon.cfg, S = cfg.escala_m_por_px, P = cfg.paredes, T = cfg.entrada.tunel;
+  // Pasaje de píxeles del croquis a metros. El centro del salón queda en (0,0).
+  const OX = (P.x1 + P.x2) / 2, OZ = (P.y1 + P.y2) / 2;
+  const X = px => (px - OX) * S, Z = py => (py - OZ) * S;
+  const anchoSalon = (P.x2 - P.x1) * S, largoSalon = (P.y2 - P.y1) * S;
+
+  try { await document.fonts.load("italic 900 40px Saira"); await document.fonts.load("800 40px Archivo"); } catch (e) {}
+
+  // ---------- Motor ----------
+  const maxPR = Math.min(2, devicePixelRatio || 1);
+  let pr = (navigator.hardwareConcurrency || 8) <= 4 ? Math.min(maxPR, 1.5) : maxPR;   // celulares flojos arrancan más livianos
+  const renderer = new THREE.WebGLRenderer({ antialias: maxPR < 1.5, powerPreference: "high-performance" });
+  renderer.setPixelRatio(pr);
+  renderer.setClearColor(FONDO);
+  cont.prepend(renderer.domElement);
+
+  const scene = new THREE.Scene();
+  scene.fog = new THREE.Fog(0x0a0306, 80, 200);
+  {
+    // Cúpula de cielo: negro arriba, resplandor rojo en el horizonte (como las luces de una ciudad)
+    const cielo = new THREE.Mesh(new THREE.SphereGeometry(260, 24, 12), new THREE.ShaderMaterial({
+      side: THREE.BackSide, depthWrite: false, fog: false,
+      vertexShader: `varying float vY; void main(){ vY = normalize(position).y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }`,
+      fragmentShader: `varying float vY; void main(){
+        float h = clamp(vY, -.2, 1.);
+        vec3 c = mix(vec3(.16,.012,.035), vec3(.012,.004,.01), smoothstep(-.02, .35, h));
+        c += vec3(.35,.02,.06) * exp(-abs(h) * 18.) ;
+        gl_FragColor = vec4(c, 1.); }`,
+    }));
+    scene.add(cielo);
+    const n = 260, pos = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * 6.283, e = .12 + Math.random() * 1.3, r = 240;
+      pos.set([Math.cos(a) * Math.cos(e) * r, Math.sin(e) * r, Math.sin(a) * Math.cos(e) * r], i * 3);
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+    scene.add(new THREE.Points(g, new THREE.PointsMaterial({ color: 0xffe6ea, size: 1.4, sizeAttenuation: false, fog: false, transparent: true, opacity: .7 })));
+  }
+  const camera = new THREE.PerspectiveCamera(50, 1, .3, 400);
+  scene.add(new THREE.HemisphereLight(0xffe4e8, 0x2a0610, 2.4));
+  const sol = new THREE.DirectionalLight(0xffffff, 1.4);
+  sol.position.set(-20, 40, 30);
+  scene.add(sol);
+
+  const mat = c => new THREE.MeshLambertMaterial({ color: c });
+  const neon = new THREE.MeshBasicMaterial({ color: ROJO });
+  const bordeMat = new THREE.LineBasicMaterial({ color: ROJO, transparent: true, opacity: .55 });
+  const aditivo = (opts = {}) => new THREE.MeshBasicMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, ...opts });
+
+  // Una caja con borde de neón. x1..y2 en px del croquis, alto en metros.
+  function caja(x1, y1, x2, y2, alto, color, { y0 = 0, borde = true, material } = {}) {
+    const g = new THREE.BoxGeometry((x2 - x1) * S, alto, (y2 - y1) * S);
+    const m = new THREE.Mesh(g, material || mat(color));
+    m.position.set(X((x1 + x2) / 2), y0 + alto / 2, Z((y1 + y2) / 2));
+    scene.add(m);
+    if (borde) { const l = new THREE.LineSegments(new THREE.EdgesGeometry(g), bordeMat); m.add(l); }
+    return m;
+  }
+
+  // ---------- Texturas dibujadas en un canvas (sin descargar imágenes) ----------
+  const texturas = [];   // se suben a la placa de video de a una, al final
+  const textura = cv => { const t = new THREE.CanvasTexture(cv); texturas.push(t); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy()); return t; };
+  const lienzo = (w, h) => { const c = document.createElement("canvas"); c.width = w; c.height = h; return [c, c.getContext("2d")]; };
+
+  // Brillo redondo reutilizable (para halos)
+  const brillo = (() => {
+    const [c, g] = lienzo(64, 64), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    gr.addColorStop(0, "rgba(255,255,255,1)"); gr.addColorStop(.25, "rgba(255,80,100,.8)"); gr.addColorStop(1, "rgba(255,36,64,0)");
+    g.fillStyle = gr; g.fillRect(0, 0, 64, 64); return textura(c);
+  })();
+  const halo = (escala, opacidad = 1) => {
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: brillo, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: opacidad, fog: false }));
+    s.scale.setScalar(escala); return s;
+  };
+
+  await ceder();
+  // ---------- PISO: un solo canvas con estacionamiento, ruta, pista, pasillo y alfombra ----------
+  {
+    const E = cfg.estacionamiento, pi = cfg.pista, pa = cfg.pasillo, Zm = cfg.recorrido.zona_mesas;
+    const FX0 = -60, FX1 = 1220, FY0 = E.y1 - 140, FY1 = P.y2 + 80, k = .8;
+    const [c, g] = lienzo(Math.round((FX1 - FX0) * k), Math.round((FY1 - FY0) * k));
+    g.setTransform(k, 0, 0, k, -FX0 * k, -FY0 * k);
+    g.fillStyle = "#060708"; g.fillRect(FX0, FY0, FX1 - FX0, FY1 - FY0);
+    // Ruta 41
+    const ry = E.y1 - 115;
+    g.fillStyle = "#141417"; g.fillRect(FX0, ry, FX1 - FX0, 90);
+    g.strokeStyle = "#c9a227"; g.lineWidth = 3; g.setLineDash([34, 26]);
+    g.beginPath(); g.moveTo(FX0, ry + 45); g.lineTo(FX1, ry + 45); g.stroke(); g.setLineDash([]);
+    // Estacionamiento con cocheras pintadas
+    g.fillStyle = "#101013"; g.fillRect(E.x1, E.y1, E.x2 - E.x1, E.y2 - E.y1);
+    g.strokeStyle = "rgba(255,255,255,.32)"; g.lineWidth = 2;
+    for (const fy of [E.y1 + 15, E.y1 + 225]) for (let x = E.x1 + 20; x <= E.x2 - 20; x += 56) { g.beginPath(); g.moveTo(x, fy); g.lineTo(x, fy + 100); g.stroke(); }
+    // Piso del salón y alfombra de la zona de mesas
+    g.fillStyle = "#120709"; g.fillRect(P.x1, P.y1, P.x2 - P.x1, P.y2 - P.y1);
+    g.fillStyle = "#190a0e"; g.fillRect(Zm.x1, Zm.y1, Zm.x2 - Zm.x1, Zm.y2 - Zm.y1);
+    // Pista: baldosas de discoteca con borde de neón
+    const tile = 40;
+    for (let y = pi.y1, f = 0; y < pi.y2; y += tile, f++) for (let x = pi.x1, cc = 0; x < pi.x2; x += tile, cc++) {
+      g.fillStyle = (f + cc) % 2 ? "#1d0a10" : "#130609"; g.fillRect(x, y, Math.min(tile, pi.x2 - x), Math.min(tile, pi.y2 - y));
+    }
+    g.strokeStyle = "rgba(255,36,64,.22)"; g.lineWidth = 1.2;
+    for (let x = pi.x1; x <= pi.x2; x += tile) { g.beginPath(); g.moveTo(x, pi.y1); g.lineTo(x, pi.y2); g.stroke(); }
+    for (let y = pi.y1; y <= pi.y2; y += tile) { g.beginPath(); g.moveTo(pi.x1, y); g.lineTo(pi.x2, y); g.stroke(); }
+    g.shadowColor = "#ff2440"; g.shadowBlur = 18; g.strokeStyle = "#ff2440"; g.lineWidth = 4;
+    g.strokeRect(pi.x1, pi.y1, pi.x2 - pi.x1, pi.y2 - pi.y1); g.shadowBlur = 0;
+    // Pasillo central: alfombra roja con bordes dorados
+    const gp = g.createLinearGradient(pa.x1, 0, pa.x2, 0);
+    gp.addColorStop(0, "#4c0412"); gp.addColorStop(.5, "#7a0a1e"); gp.addColorStop(1, "#4c0412");
+    g.fillStyle = gp; g.fillRect(pa.x1 + 4, pa.y1, pa.x2 - pa.x1 - 8, pa.y2 - pa.y1);
+    g.fillStyle = "#e9b44c"; g.fillRect(pa.x1 + 4, pa.y1, 2, pa.y2 - pa.y1); g.fillRect(pa.x2 - 6, pa.y1, 2, pa.y2 - pa.y1);
+    // Alfombra roja del túnel, desde el estacionamiento hasta la pista
+    const iy = cfg.entrada.inicio[1] - 20;
+    g.fillStyle = "#6a0819"; g.fillRect(T.x - T.ancho / 2 + 8, iy, T.ancho - 16, T.y2 - iy + 20);
+    const piso = new THREE.Mesh(new THREE.PlaneGeometry((FX1 - FX0) * S, (FY1 - FY0) * S), new THREE.MeshBasicMaterial({ map: textura(c) }));
+    piso.rotation.x = -Math.PI / 2; piso.position.set(X((FX0 + FX1) / 2), 0, Z((FY0 + FY1) / 2));
+    scene.add(piso);
+  }
+
+  await ceder();
+  // ---------- PAREDES bajas, sin techo, con una línea de neón arriba ----------
+  {
+    const e = 5, h = P.alto_m, pared = mat(0x1d0b10), mt = T.ancho / 2;
+    const tramos = [[P.x1, P.y1 - e, T.x - mt, P.y1 + e], [T.x + mt, P.y1 - e, P.x2, P.y1 + e], [P.x1, P.y2 - e, P.x2, P.y2 + e],
+      [P.x1 - e, P.y1, P.x1 + e, P.y2], [P.x2 - e, P.y1, P.x2 + e, P.y2]];
+    for (const [a, b, c2, d] of tramos) {
+      caja(a, b, c2, d, h, 0, { material: pared, borde: false });
+      caja(a, b, c2, d, .06, 0, { y0: h, material: neon, borde: false });
+    }
+  }
+
+  await ceder();
+  // ---------- ZONAS (escenario, barra, baños...) ----------
+  const carteles = [], haces = [];
+  for (const z of cfg.zonas) {
+    let tope = z.alto_m;
+    if (z.tipo === "escenario") {
+      caja(z.x1, z.y1, z.x2, z.y2, z.alto_m, 0x24090f);
+      caja(z.x1, z.y2 - 2, z.x2, z.y2 + 1, .08, 0, { y0: z.alto_m - .08, material: neon, borde: false });
+      // Pantalla con el logo de la promo
+      const w = (z.x2 - z.x1) * S * .72, hP = w * .42, yP = z.alto_m + .4 + hP / 2;
+      const pantalla = new THREE.Mesh(new THREE.PlaneGeometry(w, hP), new THREE.MeshBasicMaterial({ map: texturaPantalla() }));
+      pantalla.position.set(X((z.x1 + z.x2) / 2), yP, Z(z.y1) + .25);
+      scene.add(pantalla);
+      const marco = new THREE.Mesh(new THREE.BoxGeometry(w + .3, hP + .3, .2), mat(0x0c0406));
+      marco.position.copy(pantalla.position).add(new THREE.Vector3(0, 0, -.12)); scene.add(marco);
+      // Parlantes
+      for (const lx of [z.x1 + 14, z.x2 - 14]) caja(lx - 10, z.y1 + 4, lx + 10, z.y1 + 24, 2.6, 0x0d0507, { y0: z.alto_m });
+      // Haces de luz que se mueven despacio (conos aditivos, muy livianos)
+      crearHaces(z, yP + hP / 2 + .6);
+      tope = yP + hP / 2;
+    } else if (z.tipo === "fotos") {
+      caja(z.x1, z.y1, z.x2, z.y1 + 6, z.alto_m, 0x2a0b13);
+      const aro = new THREE.Mesh(new THREE.TorusGeometry(.55, .06, 8, 32), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+      aro.position.set(X((z.x1 + z.x2) / 2), 1.5, Z(z.y2) - .2); scene.add(aro);
+      const h2 = halo(2.2, .5); h2.position.copy(aro.position); scene.add(h2);
+    } else if (z.tipo === "barra") {
+      const a = z.angulo * Math.PI / 180, g = new THREE.Group();
+      g.position.set(X(z.cx), 0, Z(z.cy)); g.rotation.y = -a; scene.add(g);
+      const L = z.largo * S, A = z.ancho * S;
+      const cuerpo = new THREE.Mesh(new THREE.BoxGeometry(L, z.alto_m, A * .45), mat(0x2b0f16));
+      cuerpo.position.set(0, z.alto_m / 2, A * .2); g.add(cuerpo);
+      cuerpo.add(new THREE.LineSegments(new THREE.EdgesGeometry(cuerpo.geometry), bordeMat));
+      const tira = new THREE.Mesh(new THREE.BoxGeometry(L, .06, .06), neon); tira.position.set(0, z.alto_m - .05, A * .43); g.add(tira);
+      const estante = new THREE.Mesh(new THREE.BoxGeometry(L, 2.4, .3), mat(0x16070b)); estante.position.set(0, 1.2, -A * .4); g.add(estante);
+      const tira2 = new THREE.Mesh(new THREE.BoxGeometry(L, .05, .05), neon); tira2.position.set(0, 1.6, -A * .4 + .17); g.add(tira2);
+      tope = 2.4;
+    } else if (z.tipo === "carro") {
+      caja(z.x1, z.y1, z.x2, z.y2, 1.1, 0x2b0f16);
+      caja(z.x1 - 4, z.y1 - 4, z.x2 + 4, z.y2 + 4, .12, 0, { y0: 2.3, material: mat(0xc3001b) });
+      tope = 2.4;
+    } else if (z.tipo === "mesa-larga") {
+      const dorada = z.id === "egresados";
+      caja(z.x1, z.y1, z.x2, z.y2, z.alto_m, dorada ? 0x3d1419 : 0x2d1217);
+      if (dorada) caja(z.x1, z.y1, z.x2, z.y2, .03, 0, { y0: z.alto_m, material: new THREE.MeshBasicMaterial({ color: 0xe9b44c }), borde: false });
+    } else {
+      caja(z.x1, z.y1, z.x2, z.y2, z.alto_m, 0x1f0d13);
+    }
+    const [cx, cy] = z.cx != null ? [z.cx, z.cy] : [(z.x1 + z.x2) / 2, (z.y1 + z.y2) / 2];
+    carteles.push(cartel(z.nombre, X(cx), tope + 1.6, Z(cy), z.id === "egresados" ? .85 : 1));
+  }
+  carteles.push(cartel(cfg.pista.nombre, X((cfg.pista.x1 + cfg.pista.x2) / 2), 2.2, Z((cfg.pista.y1 + cfg.pista.y2) / 2), 1.3));
+  carteles.push(cartel(cfg.pasillo.nombre, X((cfg.pasillo.x1 + cfg.pasillo.x2) / 2), 1.8, Z(cfg.pasillo.y2) - 1.5, .75));
+  {
+    const E = cfg.estacionamiento;
+    carteles.push(cartel(E.nombre, X(E.x2 - 90), 3, Z(E.y1 + 40), 1));
+    carteles.push(cartel(E.ruta, X(E.x1 + 140), 1.6, Z(E.y1 - 70), .9, true));
+  }
+  const lamparitas = carteleraBienvenida();
+  carteles.push(cartel("ENTRADA", X(T.x), T.alto_m + 6.4, Z(T.y1), .8));
+
+  await ceder();
+  // ---------- TÚNEL de arcos con luces LED rojas que corren ----------
+  const tunel = (() => {
+    const R = T.ancho / 2 * S, piernas = T.alto_m - R, pts = [];
+    pts.push(new THREE.Vector3(-R, 0, 0), new THREE.Vector3(-R, piernas, 0));
+    for (let i = 1; i < 16; i++) { const a = Math.PI - Math.PI * i / 16; pts.push(new THREE.Vector3(Math.cos(a) * R, piernas + Math.sin(a) * R, 0)); }
+    pts.push(new THREE.Vector3(R, piernas, 0), new THREE.Vector3(R, 0, 0));
+    const curva = new THREE.CatmullRomCurve3(pts, false, "catmullrom", .1);
+    const n = T.arcos, z1 = Z(T.y1), z2 = Z(T.y2);
+    const arco = new THREE.InstancedMesh(new THREE.TubeGeometry(curva, 48, .07, 6), new THREE.MeshBasicMaterial({ color: 0xffffff }), n);
+    const brilloArco = new THREE.InstancedMesh(new THREE.TubeGeometry(curva, 32, .17, 6), aditivo({ color: 0xffffff, opacity: .22 }), n);
+    const m4 = new THREE.Matrix4(), col = new THREE.Color();
+    for (let i = 0; i < n; i++) {
+      m4.makeTranslation(X(T.x), 0, z1 + (z2 - z1) * i / (n - 1));
+      arco.setMatrixAt(i, m4); brilloArco.setMatrixAt(i, m4);
+      arco.setColorAt(i, col.set(ROJO)); brilloArco.setColorAt(i, col);
+    }
+    scene.add(arco, brilloArco);
+    // Barandas bajas a los costados, con tira LED en la base
+    const mt = T.ancho / 2;
+    for (const s of [-1, 1]) {
+      caja(T.x + s * mt - 3, T.y1, T.x + s * mt + 3, T.y2, 1, 0x150609, { borde: false });
+      caja(T.x + s * (mt - 5) - 1.5, T.y1, T.x + s * (mt - 5) + 1.5, T.y2, .05, 0, { material: neon, borde: false });
+    }
+    const resplandor = new THREE.Mesh(new THREE.PlaneGeometry(T.ancho * S, (T.y2 - T.y1) * S), aditivo({ color: ROJO, opacity: .18 }));
+    resplandor.rotation.x = -Math.PI / 2; resplandor.position.set(X(T.x), .02, (z1 + z2) / 2); scene.add(resplandor);
+    return { animar(t) {   // la luz "corre" hacia adentro del salón
+      for (let i = 0; i < n; i++) {
+        const v = .25 + .75 * Math.pow(.5 + .5 * Math.sin(t * 5 - i * .75), 3);
+        col.setRGB(v, .05 * v * v, .1 * v * v);
+        arco.setColorAt(i, col); brilloArco.setColorAt(i, col);
+      }
+      arco.instanceColor.needsUpdate = brilloArco.instanceColor.needsUpdate = true;
+    } };
+  })();
+
+  await ceder();
+  // ---------- AUTOS en el estacionamiento (2 objetos para todos) ----------
+  {
+    const E = cfg.estacionamiento, lugares = [];
+    for (const [fy, dir] of [[E.y1 + 65, 1], [E.y1 + 275, -1]]) for (let x = E.x1 + 48; x <= E.x2 - 30; x += 56) if ((x * 7 + fy) % 5 > 1 && Math.abs(x - T.x) > 80) lugares.push([x, fy, dir]);   // el carril hacia el túnel queda libre
+    const cuerpo = new THREE.InstancedMesh(new THREE.BoxGeometry(1.8, .7, 4.2), mat(0xffffff), lugares.length);
+    const cabina = new THREE.InstancedMesh(new THREE.BoxGeometry(1.6, .55, 2.1), mat(0xffffff), lugares.length);
+    const m4 = new THREE.Matrix4(), c = new THREE.Color(), tonos = [0x2a2a30, 0x3a3d44, 0x15151a, 0x5a0a14, 0x8c8f96, 0x1c2433];
+    lugares.forEach(([x, y], i) => {
+      m4.makeTranslation(X(x), .55, Z(y)); cuerpo.setMatrixAt(i, m4);
+      m4.makeTranslation(X(x), 1.15, Z(y) + .2); cabina.setMatrixAt(i, m4);
+      c.set(tonos[i % tonos.length]); cuerpo.setColorAt(i, c); cabina.setColorAt(i, c.multiplyScalar(.6));
+    });
+    scene.add(cuerpo, cabina);
+  }
+
+  await ceder();
+  // ---------- LAS 153 MESAS: un solo InstancedMesh ----------
+  const ALTO_MESA = .78, rMesa = salon.mesas[0].r * S;
+  const geoMesa = new THREE.CylinderGeometry(rMesa, rMesa * 1.05, ALTO_MESA, 22);
+  const mesas = new THREE.InstancedMesh(geoMesa, mat(0xffffff), salon.mesas.length);
+  {
+    const m4 = new THREE.Matrix4();
+    salon.mesas.forEach((m, i) => { m4.makeTranslation(X(m.x), ALTO_MESA / 2, Z(m.y)); mesas.setMatrixAt(i, m4); });
+    scene.add(mesas);
+  }
+  const geoAro = new THREE.TorusGeometry(rMesa * 1.02, .045, 6, 40); geoAro.rotateX(Math.PI / 2);
+  const matAroOn = new THREE.MeshBasicMaterial({ color: 0xffe0e5 });
+  const aros = new THREE.InstancedMesh(geoAro, new THREE.MeshBasicMaterial({ color: 0xff2440, transparent: true, opacity: .55 }), salon.mesas.length);
+  {
+    const m4 = new THREE.Matrix4();
+    salon.mesas.forEach((m, i) => { m4.makeTranslation(X(m.x), ALTO_MESA + .01, Z(m.y)); aros.setMatrixAt(i, m4); });
+    scene.add(aros);
+  }
+  const colorMesa = new THREE.Color(0x4a1d25), colorApagada = new THREE.Color(0x26100f);
+  function pintarMesas(apagar) {
+    for (let i = 0; i < salon.mesas.length; i++) mesas.setColorAt(i, apagar ? colorApagada : colorMesa);
+    mesas.instanceColor.needsUpdate = true;
+    numeros.material.opacity = apagar ? .55 : .9;
+    aros.material.opacity = apagar ? .22 : .55;
+  }
+
+  // Números de TODAS las mesas en una sola textura, apoyada sobre las mesas
+  const numeros = (() => {
+    const xs = salon.mesas.map(m => m.x), ys = salon.mesas.map(m => m.y), mg = 30;
+    const x0 = Math.min(...xs) - mg, x1 = Math.max(...xs) + mg, y0 = Math.min(...ys) - mg, y1 = Math.max(...ys) + mg;
+    const k = Math.min(2048 / (x1 - x0), 2048 / (y1 - y0), 2.4);
+    const [c, g] = lienzo(Math.round((x1 - x0) * k), Math.round((y1 - y0) * k));
+    g.textAlign = "center"; g.textBaseline = "middle"; g.font = `italic 900 ${Math.round(19 * k)}px Saira, Arial Black, sans-serif`;
+    g.lineWidth = 3 * k; g.strokeStyle = "rgba(120,0,20,.85)"; g.fillStyle = "#fff"; g.lineJoin = "round";
+    for (const m of salon.mesas) { const tx = (m.x - x0) * k, ty = (m.y - y0) * k + k; g.strokeText(String(m.numero), tx, ty); g.fillText(String(m.numero), tx, ty); }
+    const plano = new THREE.Mesh(new THREE.PlaneGeometry((x1 - x0) * S, (y1 - y0) * S),
+      new THREE.MeshBasicMaterial({ map: textura(c), transparent: true, depthWrite: false, opacity: .9 }));
+    plano.rotation.x = -Math.PI / 2; plano.position.set(X((x0 + x1) / 2), ALTO_MESA + .015, Z((y0 + y1) / 2));
+    scene.add(plano); return plano;
+  })();
+
+  await ceder();
+  // ---------- MESA DESTACADA: color neón que late + halo + pin flotante ----------
+  const destacadas = [];   // un objeto por mesa resaltada (máximo 4 por familia)
+  const pin = new THREE.Group();
+  {
+    const cono = new THREE.Mesh(new THREE.ConeGeometry(.42, 1.2, 20), new THREE.MeshBasicMaterial({ color: ROJO }));
+    cono.rotation.x = Math.PI; cono.position.y = .6;
+    const bola = new THREE.Mesh(new THREE.SphereGeometry(.55, 20, 14), new THREE.MeshBasicMaterial({ color: ROJO }));
+    bola.position.y = 1.35;
+    const centro = new THREE.Mesh(new THREE.SphereGeometry(.24, 12, 8), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+    centro.position.set(0, 1.38, .38);
+    const h = halo(3.4, .9); h.position.y = 1.2;
+    pin.add(cono, bola, centro, h);
+    pin.visible = false; scene.add(pin);
+  }
+  let etiquetaPin = null;
+  const onda = new THREE.Mesh(new THREE.RingGeometry(1, 1.12, 48), aditivo({ color: ROJO, side: THREE.DoubleSide }));
+  onda.rotation.x = -Math.PI / 2; onda.visible = false; scene.add(onda);
+  const centroMesa = new THREE.Vector3();
+
+  function destacar(lista) {
+    destacadas.forEach(d => { scene.remove(d.mesa, d.halo, d.aro); d.mesa.material.dispose(); });
+    destacadas.length = 0;
+    if (etiquetaPin) { pin.remove(etiquetaPin); etiquetaPin.material.map.dispose(); etiquetaPin = null; }
+    pintarMesas(lista.length > 0);
+    if (!lista.length) { pin.visible = onda.visible = false; return; }
+    centroMesa.set(0, 0, 0);
+    for (const m of lista) {
+      const malla = new THREE.Mesh(geoMesa, new THREE.MeshLambertMaterial({ color: 0x7a0016, emissive: ROJO }));
+      malla.scale.set(1.05, 1, 1.05); malla.position.set(X(m.x), ALTO_MESA / 2, Z(m.y));
+      const h = halo(rMesa * 4.2, .6); h.position.set(X(m.x), ALTO_MESA + .1, Z(m.y));
+      const aro = new THREE.Mesh(geoAro, matAroOn); aro.position.set(X(m.x), ALTO_MESA + .01, Z(m.y));
+      scene.add(malla, h, aro); destacadas.push({ mesa: malla, halo: h, aro });
+      centroMesa.add(malla.position);
+    }
+    centroMesa.divideScalar(lista.length).setY(0);
+    const n = lista.map(m => m.numero);
+    etiquetaPin = cartel(n.length === 1 ? `MESA ${n[0]}` : n.length === 2 ? `MESAS ${n[0]} Y ${n[1]}` : `MESAS ${n[0]} A ${n.at(-1)}`, 0, 2.9, 0, 1.25, false, true);
+    scene.remove(etiquetaPin.sprite); pin.add(etiquetaPin.sprite);
+    carteles.pop();   // la etiqueta del pin se escala aparte
+    pin.position.copy(centroMesa); pin.visible = true;
+    onda.position.set(centroMesa.x, .03, centroMesa.z); onda.visible = true;
+  }
+
+  await ceder();
+  // ---------- RECORRIDO: cinta luminosa con flechas que avanzan ----------
+  let ruta = null;
+  const caminante = new THREE.Group();
+  {
+    const bola = new THREE.Mesh(new THREE.SphereGeometry(.32, 16, 12), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+    bola.position.y = .55;
+    const h = halo(2.6, 1); h.position.y = .55;
+    const aro = new THREE.Mesh(new THREE.RingGeometry(.45, .6, 32), aditivo({ color: ROJO, side: THREE.DoubleSide }));
+    aro.rotation.x = -Math.PI / 2; aro.position.y = .04;
+    caminante.add(bola, h, aro); caminante.visible = false; scene.add(caminante);
+  }
+  const matCinta = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+    uniforms: { uTiempo: { value: 0 }, uRevelado: { value: 0 }, uColor: { value: new THREE.Color(ROJO) } },
+    vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+    fragmentShader: `
+      uniform float uTiempo, uRevelado; uniform vec3 uColor; varying vec2 vUv;
+      void main(){
+        float a = abs(vUv.y - .5) * 2.;                       // 0 en el centro, 1 en el borde
+        float nucleo = 1. - smoothstep(.10, .30, a);
+        float halo = pow(1. - a, 2.) * .5;
+        float f = fract((vUv.x - a * .5 - uTiempo * 2.4) / 1.6);  // flechas ">" que avanzan
+        float flecha = smoothstep(.0, .05, f) * (1. - smoothstep(.2, .28, f)) * (1. - smoothstep(.7, 1., a));
+        float corte = 1. - smoothstep(uRevelado - .8, uRevelado, vUv.x);   // la línea se dibuja a medida que avanza
+        vec3 c = uColor * (halo + nucleo * .9) + vec3(1., .82, .86) * flecha;
+        gl_FragColor = vec4(c * corte, 1.);
+      }`,
+  });
+
+  function ponerRuta(puntosPx) {
+    if (ruta) { scene.remove(ruta.malla); ruta.malla.geometry.dispose(); ruta = null; }
+    caminante.visible = false;
+    if (!puntosPx || puntosPx.length < 2) return;
+    const px = puntosPx.map(([x, y]) => X(x)), pz = puntosPx.map(([x, y]) => Z(y));
+    const acum = [0];
+    for (let i = 1; i < px.length; i++) acum.push(acum[i - 1] + Math.hypot(px[i] - px[i - 1], pz[i] - pz[i - 1]));
+    const largo = acum.at(-1);
+    // Punto a "d" metros del inicio (sigue derecho si se pasa del principio o del final)
+    const puntoEn = (d, v = new THREE.Vector3()) => {
+      if (d <= 0) { const l = acum[1] || 1; return v.set(px[0] + (px[1] - px[0]) / l * d, 0, pz[0] + (pz[1] - pz[0]) / l * d); }
+      if (d >= largo) { const n = px.length - 1, l = (acum[n] - acum[n - 1]) || 1; return v.set(px[n] + (px[n] - px[n - 1]) / l * (d - largo), 0, pz[n] + (pz[n] - pz[n - 1]) / l * (d - largo)); }
+      let lo = 0, hi = acum.length - 1;
+      while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (acum[mid] <= d) lo = mid; else hi = mid; }
+      const t = (d - acum[lo]) / ((acum[hi] - acum[lo]) || 1);
+      return v.set(px[lo] + (px[hi] - px[lo]) * t, 0, pz[lo] + (pz[hi] - pz[lo]) * t);
+    };
+    // Cinta: un punto cada 25 cm, con ancho de 70 cm
+    const pasos = Math.max(2, Math.ceil(largo / .25)), pos = [], uv = [], idx = [], a = new THREE.Vector3(), b = new THREE.Vector3(), p = new THREE.Vector3();
+    for (let i = 0; i <= pasos; i++) {
+      const d = largo * i / pasos;
+      puntoEn(d, p); puntoEn(Math.min(largo, d + .3), a); puntoEn(Math.max(0, d - .3), b);
+      let tx = a.x - b.x, tz = a.z - b.z; const l = Math.hypot(tx, tz) || 1; tx /= l; tz /= l;
+      const w = .38;
+      pos.push(p.x - tz * w, .04, p.z + tx * w, p.x + tz * w, .04, p.z - tx * w);
+      uv.push(d, 0, d, 1);
+      if (i < pasos) { const k = i * 2; idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2); }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+    geo.setIndex(idx);
+    const malla = new THREE.Mesh(geo, matCinta); malla.frustumCulled = false; malla.renderOrder = 2;
+    scene.add(malla);
+    // Metros de túnel: ahí la cámara va bajita, después se eleva
+    const metrosTunel = (T.y2 - cfg.entrada.inicio[1]) * S;
+    ruta = { malla, largo, puntoEn, metrosTunel };
+  }
+
+  await ceder();
+  // ---------- CARTELES flotantes (sprites con texto dibujado) ----------
+  function cartel(texto, x, y, z, tam = 1, suelo = false, grande = false) {
+    const fs = 64, [c0, g0] = lienzo(8, 8);
+    g0.font = `italic 900 ${fs}px Saira, Arial Black, sans-serif`;
+    const w = Math.ceil(g0.measureText(texto).width) + fs * 1.1, h = Math.round(fs * 1.55);
+    const [c, g] = lienzo(w + 24, h + 24);
+    g.translate(12, 12);
+    g.shadowColor = "rgba(255,36,64,.95)"; g.shadowBlur = 16;
+    g.fillStyle = grande ? "rgba(255,36,64,.95)" : suelo ? "rgba(30,26,10,.82)" : "rgba(10,3,5,.82)";
+    g.strokeStyle = grande ? "#ffd0d6" : suelo ? "#c9a227" : "#ff2440"; g.lineWidth = 4;
+    g.beginPath(); if (g.roundRect) g.roundRect(2, 2, w - 4, h - 4, h / 2); else g.rect(2, 2, w - 4, h - 4); g.fill(); g.stroke();
+    g.shadowBlur = grande ? 0 : 10; g.fillStyle = "#fff"; g.textAlign = "center"; g.textBaseline = "middle";
+    g.font = `italic 900 ${fs}px Saira, Arial Black, sans-serif`; g.fillText(texto, w / 2, h / 2 + 3);
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: textura(c), transparent: true, depthWrite: false, fog: false }));
+    s.position.set(x, y, z); s.renderOrder = 5; scene.add(s);
+    const item = { sprite: s, base: tam * 1.3, aspecto: c.width / c.height };
+    carteles.push(item);
+    return item;
+  }
+  // Mantiene los carteles legibles: de lejos crecen un poco, de cerca se achican
+  const tmp = new THREE.Vector3();
+  function escalarCarteles() {
+    for (const c of carteles) {
+      const d = camera.position.distanceTo(c.sprite.getWorldPosition(tmp));
+      const s = c.base * THREE.MathUtils.clamp(d / 32, .55, 2.1);
+      c.sprite.scale.set(s * c.aspecto, s, 1);
+    }
+    if (etiquetaPin) {
+      const d = camera.position.distanceTo(pin.position), s = etiquetaPin.base * THREE.MathUtils.clamp(d / 26, .7, 2.6);
+      etiquetaPin.sprite.scale.set(s * etiquetaPin.aspecto, s, 1);
+    }
+  }
+
+  function texturaPantalla() {
+    const [c, g] = lienzo(1024, 430);
+    const gr = g.createLinearGradient(0, 0, 0, 430); gr.addColorStop(0, "#1a0308"); gr.addColorStop(1, "#050102");
+    g.fillStyle = gr; g.fillRect(0, 0, 1024, 430);
+    const logo = document.querySelector("img.logo");
+    g.shadowColor = "#ff2440"; g.shadowBlur = 30;
+    if (logo && logo.complete && logo.naturalWidth) {
+      const w = 860, h = w * logo.naturalHeight / logo.naturalWidth;
+      g.drawImage(logo, (1024 - w) / 2, 175 - h / 2, w, h);
+    } else {
+      g.font = "italic 900 170px Saira, Arial Black, sans-serif"; g.textAlign = "center"; g.fillStyle = "#fff"; g.fillText("INDU 26", 512, 240);
+    }
+    g.font = "800 46px Archivo, Arial, sans-serif"; g.textAlign = "center"; g.fillStyle = "#ffd0d7"; g.shadowBlur = 18;
+    g.fillText("P R O M O   2 0 2 6", 512, 380);
+    return textura(c);
+  }
+
+  // Haces de luz desde arriba del escenario
+  function crearHaces(z, altura) {
+    const h = 15, geo = new THREE.ConeGeometry(2.8, h, 20, 1, true); geo.translate(0, -h / 2, 0);
+    const m = new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+      uniforms: { uColor: { value: new THREE.Color(ROJO) } },
+      vertexShader: `varying float vA; void main(){ vA = 1. + position.y / ${h.toFixed(1)}; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }`,
+      fragmentShader: `uniform vec3 uColor; varying float vA; void main(){ gl_FragColor = vec4(uColor * pow(vA, 2.2) * .32, 1.); }`,
+    });
+    const blanco = m.clone(); blanco.uniforms = { uColor: { value: new THREE.Color(0xffd8de) } };
+    for (const f of [.2, .5, .8]) {
+      const g = new THREE.Group(); g.position.set(X(z.x1 + (z.x2 - z.x1) * f), altura, Z(z.y2) + .5);
+      g.add(new THREE.Mesh(geo, f === .5 ? blanco : m)); scene.add(g); haces.push({ g, fase: f * 7 });
+    }
+  }
+
+  await ceder();
+  // ---------- CARTEL DE BIENVENIDA estilo Las Vegas, arriba del túnel ----------
+  function carteleraBienvenida() {
+    const W = 512, H = 400, [c, g] = lienzo(W, H), [cl, gl] = lienzo(W, H);
+    // forma de rombo estirado
+    const forma = (ctx, m = 0) => { ctx.beginPath(); ctx.moveTo(W / 2, 10 + m); ctx.lineTo(W - 10 - m, H / 2); ctx.lineTo(W / 2, H - 10 - m); ctx.lineTo(10 + m, H / 2); ctx.closePath(); };
+    const gr = g.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, "#3a0510"); gr.addColorStop(1, "#14030a");
+    forma(g); g.fillStyle = gr; g.fill(); g.lineWidth = 10; g.strokeStyle = "#ff2440"; g.stroke();
+    forma(g, 26); g.lineWidth = 3; g.strokeStyle = "#ffd0d7"; g.stroke();
+    g.textAlign = "center"; g.textBaseline = "middle"; g.fillStyle = "#ffd0d7";
+    g.font = "800 30px Archivo, Arial, sans-serif"; g.fillText("BIENVENIDOS A LA", W / 2, 128);
+    const cr = g.createLinearGradient(0, 150, 0, 250); cr.addColorStop(0, "#ffffff"); cr.addColorStop(.5, "#9a99a6"); cr.addColorStop(.62, "#e4e1e8"); cr.addColorStop(1, "#ffe1e6");
+    g.shadowColor = "#ff2440"; g.shadowBlur = 18; g.fillStyle = cr; g.font = "italic 900 104px Saira, Arial Black, sans-serif"; g.fillText("INDU", W / 2, 200);
+    g.fillStyle = "#ff2440"; g.font = "italic 900 58px Saira, Arial Black, sans-serif"; g.fillText("2026", W / 2, 278);
+    g.shadowBlur = 0; g.fillStyle = "#ffd0d7"; g.font = "800 20px Archivo, Arial, sans-serif"; g.fillText("PROMO · VEGAS NIGHT", W / 2, 322);
+    // lamparitas del borde, en una capa aparte para hacerlas titilar
+    const pts = [[W / 2, 24], [W - 24, H / 2], [W / 2, H - 24], [24, H / 2]];
+    for (let lado = 0; lado < 4; lado++) {
+      const [ax, ay] = pts[lado], [bx, by] = pts[(lado + 1) % 4];
+      for (let i = 0; i < 12; i++) {
+        const t2 = i / 12, x = ax + (bx - ax) * t2, y = ay + (by - ay) * t2;
+        const rg = gl.createRadialGradient(x, y, 0, x, y, 12); rg.addColorStop(0, "rgba(255,255,255,1)"); rg.addColorStop(.35, "rgba(255,220,170,.9)"); rg.addColorStop(1, "rgba(255,120,60,0)");
+        gl.fillStyle = rg; gl.fillRect(x - 12, y - 12, 24, 24);
+      }
+    }
+    const ancho = 6.4, alto = ancho * H / W, y0 = T.alto_m + .35;
+    const grupo = new THREE.Group(); grupo.position.set(X(T.x), y0 + alto / 2, Z(T.y1) - .2); grupo.rotation.set(-.12, Math.PI, 0, "YXZ"); scene.add(grupo);   // mira hacia el estacionamiento
+    const geo = new THREE.PlaneGeometry(ancho, alto);
+    grupo.add(new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: textura(c), transparent: true, side: THREE.DoubleSide })));
+    const luces = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: textura(cl), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+    luces.position.z = .02; grupo.add(luces);
+    const hb = halo(9, .35); hb.position.z = -.3; grupo.add(hb);
+    return luces.material;
+  }
+
+  await ceder();
+  // ---------- LUCES DE BOLICHE que recorren la pista (un solo plano, todo en la placa de video) ----------
+  const lucesPista = (() => {
+    const pi = cfg.pista, w = (pi.x2 - pi.x1) * S, d = (pi.y2 - pi.y1) * S;
+    const m = new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+      uniforms: { uT: { value: 0 }, uTam: { value: new THREE.Vector2(w, d) } },
+      vertexShader: `varying vec2 vP; uniform vec2 uTam; void main(){ vP = (uv - .5) * uTam; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }`,
+      fragmentShader: `varying vec2 vP; uniform float uT; uniform vec2 uTam;
+        void main(){
+          vec3 c = vec3(0.);
+          for (int i = 0; i < 5; i++) {
+            float f = float(i);
+            vec2 p = vec2(sin(uT * (.23 + f * .05) + f * 1.7), cos(uT * (.19 + f * .04) + f * 2.3)) * uTam * .38;
+            float r = 3.2 + mod(f, 2.) * 1.4;
+            float k = smoothstep(r, r * .2, length(vP - p));
+            vec3 col = mod(f, 3.) < 1. ? vec3(1., .14, .25) : mod(f, 3.) < 2. ? vec3(1., .75, .8) : vec3(.85, .1, .5);
+            c += col * k * .32;
+          }
+          gl_FragColor = vec4(c, 1.); }`,
+    });
+    const plano = new THREE.Mesh(new THREE.PlaneGeometry(w, d), m);
+    plano.rotation.x = -Math.PI / 2; plano.position.set(X((pi.x1 + pi.x2) / 2), .025, Z((pi.y1 + pi.y2) / 2));
+    scene.add(plano); return m;
+  })();
+
+  await ceder();
+  // ---------- CENTROS DE MESA con lucecita (153 puntos, un solo objeto) ----------
+  const velas = (() => {
+    const n = salon.mesas.length, pos = new Float32Array(n * 3), fase = new Float32Array(n);
+    salon.mesas.forEach((m, i) => { pos.set([X(m.x), ALTO_MESA + .32, Z(m.y)], i * 3); fase[i] = Math.random() * 6.28; });
+    const base = new THREE.InstancedMesh(new THREE.CylinderGeometry(.07, .11, .3, 8), new THREE.MeshBasicMaterial({ color: 0xffc9a0 }), n);
+    const m4 = new THREE.Matrix4();
+    salon.mesas.forEach((m, i) => { m4.makeTranslation(X(m.x), ALTO_MESA + .15, Z(m.y)); base.setMatrixAt(i, m4); });
+    scene.add(base);
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.BufferAttribute(pos, 3)); geo.setAttribute("fase", new THREE.BufferAttribute(fase, 1));
+    const mat = new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+      uniforms: { uT: { value: 0 }, uMapa: { value: brillo }, uPR: { value: pr }, uFuerza: { value: 1 } },
+      vertexShader: `attribute float fase; uniform float uT, uPR; varying float vA;
+        void main(){ vec4 mv = modelViewMatrix * vec4(position, 1.); gl_Position = projectionMatrix * mv;
+          vA = .7 + .3 * sin(uT * 7. + fase) * sin(uT * 3.1 + fase * 2.);
+          gl_PointSize = 70. * uPR / -mv.z; }`,
+      fragmentShader: `uniform sampler2D uMapa; uniform float uFuerza; varying float vA;
+        void main(){ vec4 t = texture2D(uMapa, gl_PointCoord); gl_FragColor = vec4(t.rgb * vec3(1., .78, .55), 1.) * t.a * vA * uFuerza * .9; }`,
+    });
+    const p = new THREE.Points(geo, mat); p.frustumCulled = false; scene.add(p);
+    return mat;
+  })();
+
+  await ceder();
+  // ---------- PAPELITOS cuando se llega a la mesa ----------
+  const papelitos = (() => {
+    const n = 240, vel3 = new Float32Array(n * 3), col = new Float32Array(n * 3), pos = new Float32Array(n * 3);
+    const tonos = [[1, .14, .25], [1, 1, 1], [.95, .75, .3], [1, .55, .62]];
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * 6.283, v = 2 + Math.random() * 5;
+      vel3.set([Math.cos(a) * v * .6, 6 + Math.random() * 7, Math.sin(a) * v * .6], i * 3);
+      col.set(tonos[i % 4], i * 3);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.BufferAttribute(pos, 3)); geo.setAttribute("vel", new THREE.BufferAttribute(vel3, 3)); geo.setAttribute("color", new THREE.BufferAttribute(col, 3));
+    const mat = new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false,
+      uniforms: { uEdad: { value: 99 }, uOrigen: { value: new THREE.Vector3() }, uPR: { value: pr } },
+      vertexShader: `attribute vec3 vel; attribute vec3 color; uniform float uEdad, uPR; uniform vec3 uOrigen; varying vec3 vC; varying float vA;
+        void main(){ float t = uEdad; vec3 p = uOrigen + vel * t + vec3(0., -9.8, 0.) * t * t * .5;
+          p.y = max(p.y, .05); vC = color; vA = 1. - smoothstep(2.2, 3.4, t);
+          vec4 mv = modelViewMatrix * vec4(p, 1.); gl_Position = projectionMatrix * mv; gl_PointSize = 46. * uPR / -mv.z; }`,
+      fragmentShader: `varying vec3 vC; varying float vA; void main(){ if (vA <= 0.) discard; gl_FragColor = vec4(vC, vA); }`,
+    });
+    const p = new THREE.Points(geo, mat); p.frustumCulled = false; p.visible = false; scene.add(p);
+    return { mat, p, lanzar(o) { mat.uniforms.uOrigen.value.copy(o).setY(2.2); mat.uniforms.uEdad.value = 0; p.visible = true; },
+      animar(dt) { if (!p.visible) return; mat.uniforms.uEdad.value += dt; if (mat.uniforms.uEdad.value > 3.5) p.visible = false; } };
+  })();
+
+  await ceder();
+  // ---------- BOLA DE BOLICHE sobre la pista ----------
+  const bola = new THREE.Mesh(new THREE.IcosahedronGeometry(.9, 1), new THREE.MeshLambertMaterial({ color: 0xd9d4dc, emissive: 0x3a0a12, flatShading: true }));
+  {
+    const pi = cfg.pista, bx = X((pi.x1 + pi.x2) / 2), bz = Z((pi.y1 + pi.y2) / 2);
+    bola.position.set(bx, 13, bz); scene.add(bola);
+    const hb = halo(5, .55); hb.position.copy(bola.position); scene.add(hb);
+    const cable = new THREE.Mesh(new THREE.CylinderGeometry(.02, .02, 4, 4), new THREE.MeshBasicMaterial({ color: 0x3a3a40 }));
+    cable.position.set(bx, 15.4, bz); scene.add(cable);
+  }
+
+  await ceder();
+  // ---------- BRILLITOS flotando en el salón ----------
+  const brillitos = (() => {
+    const n = 160, pos = new Float32Array(n * 3), fase = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      pos[i * 3] = (Math.random() - .5) * anchoSalon; pos[i * 3 + 1] = 1 + Math.random() * 9; pos[i * 3 + 2] = (Math.random() - .5) * largoSalon;
+      fase[i] = Math.random() * 6.28;
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.BufferAttribute(pos, 3)); geo.setAttribute("fase", new THREE.BufferAttribute(fase, 1));
+    const m = new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+      uniforms: { uT: { value: 0 }, uMapa: { value: brillo }, uPR: { value: pr } },
+      vertexShader: `attribute float fase; uniform float uT, uPR; varying float vA;
+        void main(){ vec3 p = position; p.y += sin(uT * .4 + fase) * .6; p.x += sin(uT * .3 + fase * 2.) * .4;
+          vec4 mv = modelViewMatrix * vec4(p, 1.); gl_Position = projectionMatrix * mv;
+          vA = .35 + .65 * pow(.5 + .5 * sin(uT * 2. + fase * 3.), 3.);
+          gl_PointSize = 55. * uPR / -mv.z; }`,
+      fragmentShader: `uniform sampler2D uMapa; varying float vA; void main(){ gl_FragColor = texture2D(uMapa, gl_PointCoord) * vA * .8; }`,
+    });
+    const pts = new THREE.Points(geo, m); pts.frustumCulled = false; scene.add(pts);
+    return m;
+  })();
+
+  // ---------- CÁMARA y CONTROLES ----------
+  const controles = new OrbitControls(camera, renderer.domElement);
+  controles.enableDamping = true; controles.dampingFactor = .08;
+  controles.maxPolarAngle = 1.42; controles.minDistance = 5; controles.maxDistance = 170;
+  controles.enabled = false;
+  // Con un dedo de arriba a abajo la página sigue bajando; de costado gira; con dos dedos, zoom.
+  renderer.domElement.style.touchAction = "pan-y";
+
+  const mira = new THREE.Vector3();          // hacia dónde mira la cámara ahora
+  let modo = "espera", u = 0, vel = 7, viaje = null, alTerminar = null, tArranque = 0;
+
+  function poseFinal() {
+    const k = camera.aspect < .9 ? 1.45 : 1.15;
+    return { pos: centroMesa.clone().add(new THREE.Vector3(0, 19 * k, 10 * k)), mira: centroMesa.clone().add(new THREE.Vector3(0, 0, -1.5)) };
+  }
+  function poseArriba() {
+    const tv = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+    const H = Math.max((largoSalon / 2 + 3) / tv, (anchoSalon / 2 + 2) / (tv * camera.aspect));
+    return { pos: new THREE.Vector3(0, H, .01), mira: new THREE.Vector3(0, 0, 0) };
+  }
+  function pose3D() {
+    const k = THREE.MathUtils.clamp(.9 / camera.aspect, 1, 1.5);
+    return { pos: new THREE.Vector3(-12 * k, 40 * k, 40 * k), mira: new THREE.Vector3(0, 0, 1) };
+  }
+  function viajarA(p, dur = 1.3, fin) {
+    controles.enabled = false;
+    viaje = { dPos: camera.position.clone(), dMira: mira.clone(), aPos: p.pos, aMira: p.mira, t: 0, dur, fin };
+    modo = "viaje";
+  }
+  function liberar() { modo = "libre"; controles.target.copy(mira); controles.enabled = true; controles.update(); alTerminar?.(); }
+
+  const INTRO = 12;   // metros de "toma de presentación" antes de entrar al túnel
+  function poseDelRecorrido(d, pos, objetivo) {
+    const k = entre(ruta.metrosTunel - 1, ruta.metrosTunel + 9, d);   // 0 dentro del túnel, 1 ya en la pista
+    const ki = entre(-INTRO, -1, d);                                   // 0 al principio de la presentación, 1 ya en la boca
+    ruta.puntoEn(d - THREE.MathUtils.lerp(9, THREE.MathUtils.lerp(4, 10, k), ki), pos).y = THREE.MathUtils.lerp(3.2, THREE.MathUtils.lerp(1.8, 9, k), ki);
+    ruta.puntoEn(d + THREE.MathUtils.lerp(INTRO + 2, THREE.MathUtils.lerp(6, 9, k), ki), objetivo).y = THREE.MathUtils.lerp(4.2, THREE.MathUtils.lerp(1.5, 0, k), ki);
+  }
+
+  function arrancarRecorrido() {
+    if (!ruta) { papelitos.lanzar(centroMesa); viajarA(poseFinal(), 1.6, liberar); return; }
+    u = -INTRO; vel = ruta.largo / THREE.MathUtils.clamp(ruta.largo / 7, 6, 11);
+    matCinta.uniforms.uRevelado.value = 0;
+    poseDelRecorrido(u, camera.position, mira); camera.lookAt(mira);
+    caminante.visible = true; controles.enabled = false; modo = "recorrido"; tArranque = t;
+  }
+  function saltarAlFinal() {
+    if (modo !== "recorrido") return;
+    u = ruta.largo; matCinta.uniforms.uRevelado.value = ruta.largo + 1;
+    ruta.puntoEn(u, caminante.position);
+    papelitos.lanzar(centroMesa);
+    viajarA(poseFinal(), 1, liberar);
+  }
+  renderer.domElement.addEventListener("pointerdown", saltarAlFinal);
+
+  // ---------- CUADRO A CUADRO ----------
+  const reloj = new THREE.Clock(); let t = 0;
+  const pDeseada = new THREE.Vector3(), mDeseada = new THREE.Vector3();
+  let cuadros = 0, acumulado = 0, ignorar = 40;
+
+  function cuadro() {
+    const dt = Math.min(.05, reloj.getDelta()); t += dt;
+    tunel.animar(t);
+    bola.rotation.y = t * .5; brillitos.uniforms.uT.value = t; brillitos.uniforms.uPR.value = pr;
+    lucesPista.uniforms.uT.value = t; velas.uniforms.uT.value = t; velas.uniforms.uPR.value = pr;
+    papelitos.mat.uniforms.uPR.value = pr; papelitos.animar(dt);
+    lamparitas.opacity = Math.sin(t * 6) > -.2 ? 1 : .35;   // las lamparitas titilan
+    matCinta.uniforms.uTiempo.value = t;
+    for (const h of haces) { h.g.rotation.z = Math.sin(t * .5 + h.fase) * .35; h.g.rotation.x = .25 + Math.sin(t * .37 + h.fase) * .15; }
+    // Latido de la mesa destacada
+    const lat = .5 + .5 * Math.sin(t * 4);
+    for (const d of destacadas) { d.mesa.material.emissiveIntensity = .3 + .45 * lat; d.halo.material.opacity = .3 + .35 * lat; }
+    pin.position.y = 2.8 + Math.sin(t * 2) * .25;
+    const o = (t * .6) % 1; onda.scale.setScalar(rMesa + o * 3.2); onda.material.opacity = (1 - o) * .9;
+
+    if (modo === "recorrido") {
+      // la presentación va un poco más lenta, para que se vea el cartel
+    u = Math.min(ruta.largo, u + vel * dt * Math.min(1, .3 + (t - tArranque) * 1.4) * (u < -2 ? .75 : 1));
+      matCinta.uniforms.uRevelado.value = u + .4;
+      ruta.puntoEn(u, caminante.position);
+      caminante.position.y = Math.abs(Math.sin(t * 9)) * .12;
+      poseDelRecorrido(u, pDeseada, mDeseada);
+      const s = 1 - Math.exp(-dt * 3.2);
+      camera.position.lerp(pDeseada, s); mira.lerp(mDeseada, s); camera.lookAt(mira);
+      if (u >= ruta.largo) { papelitos.lanzar(centroMesa); viajarA(poseFinal(), 2.4, liberar); }
+    } else if (modo === "viaje") {
+      viaje.t += dt / viaje.dur; const e = suave(Math.min(1, viaje.t));
+      camera.position.lerpVectors(viaje.dPos, viaje.aPos, e); mira.lerpVectors(viaje.dMira, viaje.aMira, e); camera.lookAt(mira);
+      if (viaje.t >= 1) { const f = viaje.fin; viaje = null; modo = "quieto"; f?.(); }
+    } else if (modo === "libre") {
+      controles.update(); mira.copy(controles.target);
+    }
+    escalarCarteles();
+    renderer.render(scene, camera);
+
+    // Calidad automática: si van menos de ~45 cuadros por segundo, baja la resolución
+    if (ignorar > 0) { ignorar--; return; }
+    acumulado += dt; cuadros++;
+    if (cuadros === 60) {
+      if (acumulado / cuadros > 1 / 45 && pr > 1) { pr = Math.max(1, pr - .25); renderer.setPixelRatio(pr); medir(); ignorar = 20; }
+      cuadros = 0; acumulado = 0;
+    }
+  }
+
+  // ---------- Tamaño y pausa cuando no se ve ----------
+  function medir() {
+    const w = cont.clientWidth, h = cont.clientHeight;
+    if (!w || !h) return;
+    renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
+  }
+  const ro = new ResizeObserver(medir); ro.observe(cont); medir();
+  let andando = false;
+  function setVisible(v) {
+    if (v === andando) return;
+    andando = v; reloj.getDelta();
+    renderer.setAnimationLoop(v ? cuadro : null);
+  }
+  // Pose inicial: mirando la boca del túnel desde el estacionamiento
+  camera.position.set(X(T.x), 2, Z(cfg.entrada.inicio[1]) - 6); mira.set(X(T.x), 1.5, Z(T.y2)); camera.lookAt(mira);
+  for (const tx of texturas) { renderer.initTexture(tx); await ceder(); }
+  await ceder();
+  if (renderer.compileAsync) await renderer.compileAsync(scene, camera); else renderer.compile(scene, camera);
+
+  return {
+    tipo: "3d",
+    // Muestra una familia: resalta sus mesas y prepara el recorrido (todavía no lo arranca)
+    mostrar(lista, rutaCalc) {
+      destacar(lista); ponerRuta(rutaCalc?.puntos);
+      modo = "espera"; controles.enabled = false;
+      if (ruta) { poseDelRecorrido(-INTRO, camera.position, mira); camera.lookAt(mira); }
+      renderer.render(scene, camera);
+    },
+    arrancar: arrancarRecorrido,
+    repetir: arrancarRecorrido,
+    vistaArriba() { if (ruta) matCinta.uniforms.uRevelado.value = ruta.largo + 1; caminante.visible = false; viajarA(poseArriba(), 1.3, liberar); },
+    vista3D() { if (ruta) matCinta.uniforms.uRevelado.value = ruta.largo + 1; caminante.visible = false; viajarA(pose3D(), 1.3, liberar); },
+    alTerminar(f) { alTerminar = f; },
+    setVisible,
+  };
+}
