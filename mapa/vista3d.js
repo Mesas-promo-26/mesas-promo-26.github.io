@@ -229,6 +229,22 @@ export async function crearVista3D(cont, salon) {
       for (const lx of [z.x1 + 14, z.x2 - 14]) caja(lx - 10, z.y1 + 4, lx + 10, z.y1 + 24, 2.6, 0x0d0507, { y0: z.alto_m });
       // Haces de luz que se mueven despacio (conos aditivos, muy livianos)
       crearHaces(z, yP + hP / 2 + .6);
+      // Estructura de luces: dos columnas y una viga reticulada con reflectores colgando
+      {
+        const hT = yP + hP / 2 + .9, xa = X(z.x1 + 6), xb = X(z.x2 - 6), zt = Z(z.y1) + 1.4, matT = mat(0x3a3a42);
+        for (const xx of [xa, xb]) { const col = new THREE.Mesh(new THREE.BoxGeometry(.3, hT - z.alto_m, .3), matT); col.position.set(xx, (hT + z.alto_m) / 2, zt); scene.add(col); }
+        for (const dy of [-.14, .14]) { const viga = new THREE.Mesh(new THREE.BoxGeometry(xb - xa + .3, .06, .3), matT); viga.position.set((xa + xb) / 2, hT + dy, zt); scene.add(viga); }
+        const nF = Math.round((xb - xa) / 1.6), cuerpoF = new THREE.InstancedMesh(new THREE.CylinderGeometry(.16, .2, .38, 10), mat(0x15151a), nF);
+        const lente = new THREE.InstancedMesh(new THREE.CircleGeometry(.15, 12), new THREE.MeshBasicMaterial({ color: 0xffffff }), nF);
+        const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), uno = new THREE.Vector3(1, 1, 1), c = new THREE.Color();
+        for (let i = 0; i < nF; i++) {
+          const xx = xa + (xb - xa) * (i + .5) / nF;
+          q.setFromEuler(e.set(.55, 0, 0)); m4.compose(new THREE.Vector3(xx, hT - .34, zt + .05), q, uno); cuerpoF.setMatrixAt(i, m4);
+          q.setFromEuler(e.set(.55 - Math.PI / 2 + Math.PI, 0, 0)); m4.compose(new THREE.Vector3(xx, hT - .5, zt + .16), q, uno); lente.setMatrixAt(i, m4);
+          lente.setColorAt(i, c.set(i % 2 ? 0xff2440 : 0xfff1e6));
+        }
+        scene.add(cuerpoF, lente);
+      }
       tope = yP + hP / 2;
     } else if (z.tipo === "fotos") {
       caja(z.x1, z.y1, z.x2, z.y1 + 6, z.alto_m, 0x2a0b13);
@@ -384,11 +400,27 @@ export async function crearVista3D(cont, salon) {
     const x0 = Math.min(...xs) - mg, x1 = Math.max(...xs) + mg, y0 = Math.min(...ys) - mg, y1 = Math.max(...ys) + mg;
     const k = Math.min(2048 / (x1 - x0), 2048 / (y1 - y0), 2.4);
     const [c, g] = lienzo(Math.round((x1 - x0) * k), Math.round((y1 - y0) * k));
-    g.textAlign = "center"; g.textBaseline = "middle"; g.font = `italic 900 ${Math.round(19 * k)}px Saira, Arial Black, sans-serif`;
-    g.lineWidth = 3 * k; g.strokeStyle = "rgba(120,0,20,.85)"; g.fillStyle = "#fff"; g.lineJoin = "round";
-    for (const m of salon.mesas) { const tx = (m.x - x0) * k, ty = (m.y - y0) * k + k; g.strokeText(String(m.numero), tx, ty); g.fillText(String(m.numero), tx, ty); }
+    // giro = 0, 1, 2 o 3 cuartos de vuelta: los números se dibujan derechos para quien mira desde ese lado
+    const dibujar = giro => {
+      g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, c.width, c.height);
+      g.textAlign = "center"; g.textBaseline = "middle"; g.font = `italic 900 ${Math.round(19 * k)}px Saira, Arial Black, sans-serif`;
+      g.lineWidth = 3 * k; g.strokeStyle = "rgba(120,0,20,.85)"; g.fillStyle = "#fff"; g.lineJoin = "round";
+      for (const m of salon.mesas) {
+        g.setTransform(1, 0, 0, 1, (m.x - x0) * k, (m.y - y0) * k); g.rotate(-giro * Math.PI / 2);
+        g.strokeText(String(m.numero), 0, k); g.fillText(String(m.numero), 0, k);
+      }
+    };
+    dibujar(0);
+    const tex = textura(c);
     const plano = new THREE.Mesh(new THREE.PlaneGeometry((x1 - x0) * S, (y1 - y0) * S),
-      new THREE.MeshBasicMaterial({ map: textura(c), transparent: true, depthWrite: false, opacity: .9 }));
+      new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, opacity: .9 }));
+    // Se llama en cada cuadro con el ángulo de la cámara; solo redibuja cuando cambia de lado (con margen, sin parpadeo)
+    let giroActual = 0;
+    plano.userData.orientar = angulo => {
+      const cuarto = angulo / (Math.PI / 2), dif = Math.abs(((cuarto - giroActual) % 4 + 6) % 4 - 2);
+      if (dif < .62) return;   // todavía cerca del lado actual (margen para que no parpadee)
+      giroActual = ((Math.round(cuarto) % 4) + 4) % 4; dibujar(giroActual); tex.needsUpdate = true;
+    };
     plano.rotation.x = -Math.PI / 2; plano.position.set(X((x0 + x1) / 2), ALTO_MESA + .015, Z((y0 + y1) / 2));
     scene.add(plano); return plano;
   })();
@@ -855,6 +887,53 @@ export async function crearVista3D(cont, salon) {
   }
 
   // ---------- CUADRO A CUADRO ----------
+  // ---------- Ambientación de evento ----------
+  // Guirnaldas de lamparitas sobre la zona de mesas + luces de color contra las paredes.
+  // Todo en UN solo objeto de puntos (cada lamparita es un brillo) y una sola línea para los cables.
+  const guirnaldas = (() => {
+    const pos = [], col = [], tam = [], cable = [];
+    const cA = new THREE.Color(0xffd9a0), cB = new THREE.Color(0xfff3dc);
+    const xIzq = X(P.x1 + 6), xDer = X(P.x2 - 6), yMin = Math.min(...salon.mesas.map(m => m.y)), yMax = Math.max(...salon.mesas.map(m => m.y));
+    const filas = 6, alto = 5.2, panza = 1.1;
+    for (let f = 0; f < filas; f++) {
+      const zz = Z(yMin + (yMax - yMin) * (f + .5) / filas), n = Math.round((xDer - xIzq) / 1.15);
+      let ant = null;
+      for (let i = 0; i <= n; i++) {
+        const u = i / n, x = xIzq + (xDer - xIzq) * u, y = alto - panza * 4 * u * (1 - u) * (1 + .15 * Math.sin(f));
+        if (ant) cable.push(...ant, x, y + .05, zz);
+        ant = [x, y + .05, zz];
+        if (i % 1 === 0) { pos.push(x, y, zz); col.push(...(i % 3 ? cA : cB).toArray()); tam.push(1); }
+      }
+    }
+    // Luces de pared (uplights): manchas grandes de color al pie de las paredes, rojo y violeta alternados
+    const cR = new THREE.Color(0xff2440), cV = new THREE.Color(0x9b2cff);
+    const lados = [[P.x1 + 5, P.y1 + 60, P.x1 + 5, P.y2 - 30], [P.x2 - 5, P.y1 + 60, P.x2 - 5, P.y2 - 30], [P.x1 + 60, P.y2 - 5, P.x2 - 60, P.y2 - 5]];
+    let k = 0;
+    for (const [ax, ay, bx, by] of lados) {
+      const largo = Math.hypot(bx - ax, by - ay) * S, n = Math.round(largo / 7);
+      for (let i = 0; i <= n; i++, k++) { pos.push(X(ax + (bx - ax) * i / n), 1.6, Z(ay + (by - ay) * i / n)); col.push(...(k % 2 ? cV : cR).clone().multiplyScalar(.75).toArray()); tam.push(10); }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+    g.setAttribute("tam", new THREE.Float32BufferAttribute(tam, 1));
+    const m = new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, vertexColors: true,
+      uniforms: { uMapa: { value: brillo }, uT: { value: 0 }, uPR: { value: pr }, uAlto: { value: 500 } },
+      vertexShader: `attribute float tam; uniform float uT, uPR, uAlto; varying vec3 vC; varying float vA;
+        void main(){ vec4 mv = modelViewMatrix * vec4(position, 1.);
+          float tit = tam < 2. ? .75 + .25 * sin(uT * 2.3 + position.x * 1.7 + position.z) : 1.;   // titilan apenas
+          vC = color * tit; vA = tam < 2. ? smoothstep(18., 34., -mv.z) : .8;   // cerca de la cámara se apagan, para no tapar los números
+          gl_PointSize = max(tam < 2. ? 2.5 : 4., (tam < 2. ? 1.25 : tam) * uAlto * 1.07 / -mv.z) * uPR; gl_Position = projectionMatrix * mv; }`,
+      fragmentShader: `uniform sampler2D uMapa; varying vec3 vC; varying float vA;
+        void main(){ float a = texture2D(uMapa, gl_PointCoord).a; gl_FragColor = vec4(vC * a * vA, a); }`,
+    });
+    const puntos = new THREE.Points(g, m); puntos.frustumCulled = false; scene.add(puntos);
+    const gc = new THREE.BufferGeometry(); gc.setAttribute("position", new THREE.Float32BufferAttribute(cable, 3));
+    scene.add(new THREE.LineSegments(gc, new THREE.LineBasicMaterial({ color: 0x5a4630, transparent: true, opacity: .7 })));
+    return m;
+  })();
+
   const reloj = new THREE.Clock(); let t = 0;
   const pDeseada = new THREE.Vector3(), mDeseada = new THREE.Vector3();
   const corrimiento = new THREE.Vector3();
@@ -864,7 +943,7 @@ export async function crearVista3D(cont, salon) {
     const dt = Math.min(.05, reloj.getDelta()); t += dt;
     tunel.animar(t);
     bola.rotation.y = t * .5; brillitos.uniforms.uT.value = t; brillitos.uniforms.uPR.value = pr;
-    lucesPista.uniforms.uT.value = t; velas.uniforms.uT.value = t; velas.uniforms.uPR.value = pr;
+    lucesPista.uniforms.uT.value = t; guirnaldas.uniforms.uT.value = t; guirnaldas.uniforms.uPR.value = pr; guirnaldas.uniforms.uAlto.value = renderer.domElement.height / pr; velas.uniforms.uT.value = t; velas.uniforms.uPR.value = pr;
     papelitos.mat.uniforms.uPR.value = pr; papelitos.animar(dt);
     lamparitas.opacity = Math.sin(t * 6) > -.2 ? 1 : .35;   // las lamparitas titilan
     matCinta.uniforms.uTiempo.value = t;
@@ -904,6 +983,7 @@ export async function crearVista3D(cont, salon) {
     const dCam = camera.position.distanceTo(mira);
     scene.fog.near = dCam + 25; scene.fog.far = dCam + 260;
     cieloGrupo.position.copy(camera.position);
+    numeros.userData.orientar(Math.atan2(camera.position.x - mira.x, camera.position.z - mira.z));
     renderer.render(scene, camera);
 
     // Calidad automática: si van menos de ~45 cuadros por segundo, baja la resolución
