@@ -7,8 +7,9 @@ export function crearVista2D(cont, salon) {
   const cfg = salon.cfg, P = cfg.paredes, T = salon.tunel, E = cfg.estacionamiento, ini = cfg.entrada.inicio;
   const cv = document.createElement("canvas"); cont.prepend(cv);
   const g = cv.getContext("2d");
-  // Zona a mostrar: el salón más el túnel y el punto de partida en el estacionamiento
-  const VX0 = Math.min(P.x1, ini[0]) - 10, VX1 = Math.max(P.x2, ini[0]) + 30, VY0 = Math.min(P.y1, ini[1]) - 30, VY1 = Math.max(P.y2, ini[1]) + 10;
+  // Zona a mostrar: el salón, el túnel y el final del camino de afuera (el portón queda más lejos)
+  const camino = [ini, ...(cfg.entrada.camino || []), T.a], ult = camino[camino.length - 2];
+  const VX0 = Math.min(P.x1, T.a[0], ult[0]) - 10, VX1 = Math.max(P.x2, T.a[0], ult[0]) + 10, VY0 = Math.min(P.y1, T.a[1], ult[1]) - 60, VY1 = Math.max(P.y2, T.a[1]) + 10;
   let k = 1, ox = 0, oy = 0, dpr = 1, lista = [], ruta = null, acum = [], largo = 0, avance = 0, raf = 0, visible = false, inicio = 0;
 
   function medir() {
@@ -29,9 +30,12 @@ export function crearVista2D(cont, salon) {
     g.strokeStyle = "#ff2440"; g.lineWidth = 3; g.strokeRect(P.x1, P.y1, P.x2 - P.x1, P.y2 - P.y1);
     g.fillStyle = "#1d0a10"; rect(cfg.pista.x1, cfg.pista.y1, cfg.pista.x2, cfg.pista.y2);
     g.fillStyle = "#5a0616"; rect(cfg.pasillo.x1 + 4, cfg.pasillo.y1, cfg.pasillo.x2 - 4, cfg.pasillo.y2);
+    // Camino de afuera (del portón al túnel)
+    g.strokeStyle = "#4a3c2c"; g.lineWidth = 62; g.lineJoin = "round"; g.lineCap = "butt";
+    g.beginPath(); camino.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.stroke();
     // Túnel (en la dirección que tenga): alfombra y aros
     g.strokeStyle = "#5a1a24"; g.lineWidth = T.ancho; g.lineCap = "butt";
-    g.beginPath(); g.moveTo(ini[0], ini[1]); g.lineTo(T.b[0], T.b[1]); g.stroke();
+    g.beginPath(); g.moveTo(T.a[0], T.a[1]); g.lineTo(T.b[0], T.b[1]); g.stroke();
     g.strokeStyle = "#d7263d"; g.lineWidth = 4;
     for (let i = 0; i < T.arcos; i++) {
       const f = i / (T.arcos - 1), cx = T.a[0] + (T.b[0] - T.a[0]) * f, cy = T.a[1] + (T.b[1] - T.a[1]) * f;
@@ -52,7 +56,7 @@ export function crearVista2D(cont, salon) {
     }
     g.fillStyle = "rgba(255,255,255,.5)"; g.font = "italic 900 44px Saira, Arial Black, sans-serif";
     g.fillText("PISTA", (cfg.pista.x1 + cfg.pista.x2) / 2, (cfg.pista.y1 + cfg.pista.y2) / 2);
-    g.save(); g.translate(T.a[0] - T.ux * 30, T.a[1] - T.uy * 30 - 50); g.font = "italic 900 24px Saira, Arial Black, sans-serif"; g.fillText("ENTRADA", 0, 0); g.restore();
+    g.save(); g.translate(T.a[0] - 120, T.a[1] - 50); g.font = "italic 900 24px Saira, Arial Black, sans-serif"; g.fillText("ENTRADA", 0, 0); g.restore();
     // Mesas
     const elegidas = new Set(lista.map(m => m.id));
     g.font = "italic 900 17px Saira, Arial Black, sans-serif";
