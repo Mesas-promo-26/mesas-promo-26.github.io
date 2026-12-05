@@ -162,6 +162,36 @@ export async function crearVista3D(cont, salon) {
     // Alfombra roja del túnel, desde el estacionamiento hasta la pista
     const iy = cfg.entrada.inicio[1] - 20;
     g.fillStyle = "#6a0819"; g.fillRect(T.x - T.ancho / 2 + 8, iy, T.ancho - 16, T.y2 - iy + 20);
+    // Alfombra de la zona de mesas con un dibujo de rombos sutil (un patrón chico que se repite)
+    {
+      const [pc, pg] = lienzo(24, 24);
+      pg.strokeStyle = "rgba(233,180,76,.07)"; pg.lineWidth = 1.2;
+      pg.beginPath(); pg.moveTo(12, 0); pg.lineTo(24, 12); pg.lineTo(12, 24); pg.lineTo(0, 12); pg.closePath(); pg.stroke();
+      pg.fillStyle = "rgba(233,180,76,.08)"; pg.fillRect(11, 11, 2, 2);
+      g.fillStyle = g.createPattern(pc, "repeat");
+      g.fillRect(Zm.x1, Zm.y1, pa.x1 - Zm.x1, Zm.y2 - Zm.y1); g.fillRect(pa.x2, Zm.y1, Zm.x2 - pa.x2, Zm.y2 - Zm.y1);
+    }
+    // Sombras suaves pintadas en el piso (no cuestan nada al moverse): debajo de cada mesa con sus sillas
+    for (const m of salon.mesas) {
+      const sg = g.createRadialGradient(m.x, m.y + 2, m.r * .6, m.x, m.y + 2, m.r * 1.75);
+      sg.addColorStop(0, "rgba(0,0,0,.55)"); sg.addColorStop(1, "rgba(0,0,0,0)");
+      g.fillStyle = sg; g.fillRect(m.x - m.r * 1.8, m.y - m.r * 1.8, m.r * 3.6, m.r * 3.6);
+    }
+    // ...debajo de las zonas (escenario, barra, baños, etc.)
+    for (const z of cfg.zonas) {
+      g.save();
+      if (z.angulo != null) { g.translate(z.cx, z.cy); g.rotate(z.angulo * Math.PI / 180); }
+      const [x1, y1, x2, y2] = z.angulo != null ? [-z.largo / 2, -z.ancho / 2, z.largo / 2, z.ancho / 2] : [z.x1, z.y1, z.x2, z.y2];
+      for (let i = 0; i < 4; i++) { const m2 = 4 + i * 5; g.fillStyle = `rgba(0,0,0,${.16 - i * .03})`; g.fillRect(x1 - m2, y1 - m2 + 4, x2 - x1 + m2 * 2, y2 - y1 + m2 * 2); }
+      g.restore();
+    }
+    // ...y contra las paredes, por dentro (da profundidad)
+    for (const [ax, ay, bx, by, x, y, w, h] of [
+      [P.x1, 0, P.x1 + 40, 0, P.x1, P.y1, 40, P.y2 - P.y1], [P.x2, 0, P.x2 - 40, 0, P.x2 - 40, P.y1, 40, P.y2 - P.y1],
+      [0, P.y1, 0, P.y1 + 40, P.x1, P.y1, P.x2 - P.x1, 40], [0, P.y2, 0, P.y2 - 40, P.x1, P.y2 - 40, P.x2 - P.x1, 40]]) {
+      const lg = g.createLinearGradient(ax, ay, bx, by); lg.addColorStop(0, "rgba(0,0,0,.5)"); lg.addColorStop(1, "rgba(0,0,0,0)");
+      g.fillStyle = lg; g.fillRect(x, y, w, h);
+    }
     const piso = new THREE.Mesh(new THREE.PlaneGeometry((FX1 - FX0) * S, (FY1 - FY0) * S), new THREE.MeshBasicMaterial({ map: textura(c) }));
     piso.rotation.x = -Math.PI / 2; piso.position.set(X((FX0 + FX1) / 2), 0, Z((FY0 + FY1) / 2));
     scene.add(piso);
@@ -323,6 +353,23 @@ export async function crearVista3D(cont, salon) {
     salon.mesas.forEach((m, i) => { m4.makeTranslation(X(m.x), ALTO_MESA + .01, Z(m.y)); aros.setMatrixAt(i, m4); });
     scene.add(aros);
   }
+  // Sillas doradas alrededor de cada mesa: 8 por mesa, en diagonal para no chocar con las vecinas.
+  // Asiento y respaldo son dos InstancedMesh (2 dibujos para las 1.224 sillas).
+  {
+    const n = salon.mesas.length * 8, matSilla = mat(0x3e2f1c);
+    const geoAsiento = new THREE.BoxGeometry(.36, .06, .34); geoAsiento.translate(0, .45, 0);
+    const geoRespaldo = new THREE.BoxGeometry(.36, .42, .05); geoRespaldo.translate(0, .68, .17);
+    const asientos = new THREE.InstancedMesh(geoAsiento, matSilla, n), respaldos = new THREE.InstancedMesh(geoRespaldo, matSilla, n);
+    const m4 = new THREE.Matrix4(); let i = 0;
+    for (const m of salon.mesas) for (let k = 0; k < 8; k++, i++) {
+      const a = Math.PI / 8 + k * Math.PI / 4, d = rMesa + .24;
+      m4.makeRotationY(Math.PI / 2 - a).setPosition(X(m.x) + Math.cos(a) * d, 0, Z(m.y) + Math.sin(a) * d);
+      asientos.setMatrixAt(i, m4); respaldos.setMatrixAt(i, m4);
+    }
+    scene.add(asientos, respaldos);
+  }
+  // Luz cálida que cae sobre el salón (le da volumen a mesas y sillas)
+  { const sol = new THREE.DirectionalLight(0xffd9b8, .7); sol.position.set(-20, 40, 25); scene.add(sol); }
   const colorMesa = new THREE.Color(0x4a1d25), colorApagada = new THREE.Color(0x26100f);
   function pintarMesas(apagar) {
     for (let i = 0; i < salon.mesas.length; i++) mesas.setColorAt(i, apagar ? colorApagada : colorMesa);
