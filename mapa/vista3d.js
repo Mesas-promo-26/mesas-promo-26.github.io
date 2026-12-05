@@ -30,8 +30,11 @@ export async function crearVista3D(cont, salon) {
   try { await document.fonts.load("italic 900 40px Saira"); await document.fonts.load("800 40px Archivo"); } catch (e) {}
 
   // ---------- Motor ----------
-  const maxPR = Math.min(2, devicePixelRatio || 1);
-  let pr = (navigator.hardwareConcurrency || 8) <= 4 ? Math.min(maxPR, 1.5) : maxPR;   // celulares flojos arrancan más livianos
+  // Nitidez: se dibuja a la resolución real de la pantalla (Full HD o más). Los celulares flojos
+  // arrancan un poco más livianos y, si algún celular no da abasto, la calidad automática baja sola.
+  const maxPR = Math.min(3, devicePixelRatio || 1);
+  const flojo = (navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) <= 3;
+  let pr = flojo ? Math.min(maxPR, 2) : maxPR;
   const renderer = new THREE.WebGLRenderer({ antialias: maxPR < 1.5, powerPreference: "high-performance" });
   renderer.setPixelRatio(pr);
   renderer.setClearColor(FONDO);
@@ -88,7 +91,7 @@ export async function crearVista3D(cont, salon) {
 
   // ---------- Texturas dibujadas en un canvas (sin descargar imágenes) ----------
   const texturas = [];   // se suben a la placa de video de a una, al final
-  const textura = cv => { const t = new THREE.CanvasTexture(cv); texturas.push(t); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy()); return t; };
+  const textura = cv => { const t = new THREE.CanvasTexture(cv); texturas.push(t); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = Math.min(flojo ? 4 : 8, renderer.capabilities.getMaxAnisotropy()); return t; };
   const lienzo = (w, h) => { const c = document.createElement("canvas"); c.width = w; c.height = h; return [c, c.getContext("2d")]; };
 
   // Brillo redondo reutilizable (para halos)
@@ -106,7 +109,8 @@ export async function crearVista3D(cont, salon) {
   // ---------- PISO: un solo canvas con estacionamiento, ruta, pista, pasillo y alfombra ----------
   {
     const E = cfg.estacionamiento, pi = cfg.pista, pa = cfg.pasillo, Zm = cfg.recorrido.zona_mesas;
-    const FX0 = c4X1 - 70, FX1 = rutaX2 + 70, FY0 = Math.min(P.y1, E.y1) - 140, FY1 = r41Y2 + 70, k = .8;
+    const FX0 = c4X1 - 70, FX1 = rutaX2 + 70, FY0 = Math.min(P.y1, E.y1) - 140, FY1 = r41Y2 + 70;
+    const k = Math.min(flojo ? .9 : 1.3, (renderer.capabilities.maxTextureSize || 4096) / Math.max(FX1 - FX0, FY1 - FY0));
     const [c, g] = lienzo(Math.round((FX1 - FX0) * k), Math.round((FY1 - FY0) * k));
     g.setTransform(k, 0, 0, k, -FX0 * k, -FY0 * k);
     g.fillStyle = "#0a1009"; g.fillRect(FX0, FY0, FX1 - FX0, FY1 - FY0);   // afuera: pasto de noche
@@ -400,13 +404,13 @@ export async function crearVista3D(cont, salon) {
   // Los cuadraditos giran en la placa de video según desde dónde mira la cámara: siempre se leen derechos
   // y girar el mapa no cuesta nada (no se redibuja ni se vuelve a subir ninguna imagen).
   const numeros = (() => {
-    const n = salon.mesas.length, COL = 8, FIL = Math.ceil(n / COL), CW = 128, CH = 72;
+    const n = salon.mesas.length, COL = 8, FIL = Math.ceil(n / COL), CW = 256, CH = 144;
     const [c, g] = lienzo(COL * CW, FIL * CH);
-    g.textAlign = "center"; g.textBaseline = "middle"; g.font = "italic 900 50px Saira, Arial Black, sans-serif";
-    g.lineWidth = 8; g.strokeStyle = "rgba(120,0,20,.85)"; g.fillStyle = "#fff"; g.lineJoin = "round";
+    g.textAlign = "center"; g.textBaseline = "middle"; g.font = "italic 900 100px Saira, Arial Black, sans-serif";
+    g.lineWidth = 16; g.strokeStyle = "rgba(120,0,20,.85)"; g.fillStyle = "#fff"; g.lineJoin = "round";
     const celda = new Float32Array(n);
     salon.mesas.forEach((m, i) => {
-      const cx = (i % COL) * CW + CW / 2, cy = Math.floor(i / COL) * CH + CH / 2 + 3;
+      const cx = (i % COL) * CW + CW / 2, cy = Math.floor(i / COL) * CH + CH / 2 + 6;
       g.strokeText(String(m.numero), cx, cy); g.fillText(String(m.numero), cx, cy); celda[i] = i;
     });
     const geo = new THREE.PlaneGeometry(40 * S, 40 * S * CH / CW);
@@ -549,8 +553,8 @@ export async function crearVista3D(cont, salon) {
     const fs = 64, [c0, g0] = lienzo(8, 8);
     g0.font = `italic 900 ${fs}px Saira, Arial Black, sans-serif`;
     const w = Math.ceil(g0.measureText(texto).width) + fs * 1.1, h = Math.round(fs * 1.55);
-    const [c, g] = lienzo(w + 24, h + 24);
-    g.translate(12, 12);
+    const q = 2, [c, g] = lienzo((w + 24) * q, (h + 24) * q);
+    g.scale(q, q); g.translate(12, 12);
     g.beginPath(); if (g.roundRect) g.roundRect(2, 2, w - 4, h - 4, h / 2); else g.rect(2, 2, w - 4, h - 4);
     // brillo de neón con trazos anchos y transparentes (mucho más rápido que una sombra difuminada)
     g.strokeStyle = "rgba(255,36,64,.18)"; g.lineWidth = 20; g.stroke(); g.strokeStyle = "rgba(255,36,64,.35)"; g.lineWidth = 11; g.stroke();
@@ -628,7 +632,8 @@ export async function crearVista3D(cont, salon) {
   await ceder();
   // ---------- CARTEL DE BIENVENIDA estilo Las Vegas, arriba del túnel ----------
   function carteleraBienvenida() {
-    const W = 512, H = 400, [c, g] = lienzo(W, H), [cl, gl] = lienzo(W, H);
+    const W = 512, H = 400, [c, g] = lienzo(W * 2, H * 2), [cl, gl] = lienzo(W * 2, H * 2);
+    g.scale(2, 2); gl.scale(2, 2);
     // forma de rombo estirado
     const forma = (ctx, m = 0) => { ctx.beginPath(); ctx.moveTo(W / 2, 10 + m); ctx.lineTo(W - 10 - m, H / 2); ctx.lineTo(W / 2, H - 10 - m); ctx.lineTo(10 + m, H / 2); ctx.closePath(); };
     const gr = g.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, "#3a0510"); gr.addColorStop(1, "#14030a");
@@ -1092,7 +1097,7 @@ export async function crearVista3D(cont, salon) {
     if (ignorar > 0) { ignorar--; return; }
     acumulado += dt; cuadros++;
     if (cuadros === 60) {
-      if (acumulado / cuadros > 1 / 45 && pr > 1) { pr = Math.max(1, pr - .25); renderer.setPixelRatio(pr); medir(); ignorar = 20; }
+      if (acumulado / cuadros > 1 / 45 && pr > 1) { pr = Math.max(1, pr - (pr > 2 ? .5 : .25)); renderer.setPixelRatio(pr); medir(); ignorar = 20; }
       cuadros = 0; acumulado = 0;
     }
   }

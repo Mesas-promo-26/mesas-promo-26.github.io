@@ -356,7 +356,17 @@ html.mapa-abierto, html.mapa-abierto body { overflow: hidden; overscroll-behavio
 <header class="hero anim">
   <canvas id="chispas" aria-hidden="true"></canvas>
   <img class="poster" src="fondo.jpg" alt="">
-  <video id="fondo" src="fondo.mp4" poster="fondo.jpg" autoplay muted loop playsinline preload="auto" aria-hidden="true"></video>
+  <video id="fondo" poster="fondo.jpg" autoplay muted loop playsinline preload="auto" aria-hidden="true"></video>
+  <script>
+  // Video de fondo en Full HD. Formato moderno (más liviano) si el celular lo reproduce con su placa de video;
+  // si no, el común. Con ahorro de datos o conexión lenta, la versión liviana (así nunca se traba).
+  (function () {
+    var v = document.getElementById("fondo"), c = navigator.connection || {};
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;   // queda la imagen quieta
+    var lento = c.saveData || /2g|3g/.test(c.effectiveType || "");
+    v.src = lento ? "fondo-liviano.mp4" : v.canPlayType('video/mp4; codecs="hvc1.1.6.L120.90"') ? "fondo-hevc.mp4" : "fondo-hd.mp4";
+  })();
+  </script>
   <div class="inner">
     <img class="logo" src="logo-indu26.webp" alt="Indu 26" width="1400" height="316">
     <div class="eyebrow">Promo 2026 · Indu 26</div>
