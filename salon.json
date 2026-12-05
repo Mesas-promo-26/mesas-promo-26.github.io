@@ -6,16 +6,14 @@
   "paredes": { "x1": 12, "y1": 100, "x2": 1122, "y2": 1325, "alto_m": 1.2 },
 
   "estacionamiento": {
-    "_LEEME": "Está ATRÁS del escenario y a la derecha del camino de entrada (arriba en el plano). 'calle' = la calle de tierra que viene de la Ruta 41 (a la derecha del todo); 'ruta' = la Ruta 41 (abajo, del lado de las mesas).",
-    "nombre": "ESTACIONAMIENTO", "x1": 250, "y1": -520, "x2": 1960, "y2": -130,
-    "calle": "CALLE DE TIERRA", "ruta": "RUTA 41"
+    "_LEEME": "Está a la DERECHA del salón, sobre la Ruta 41 (la ruta pasa del lado de afuera, x2 + un poco).",
+    "nombre": "ESTACIONAMIENTO", "x1": 1170, "y1": 100, "x2": 1520, "y2": 960, "ruta": "RUTA 41"
   },
 
   "entrada": {
-    "_LEEME": "Se entra por el portón ('inicio', sobre la calle de tierra), se caminan unos 50 m con el estacionamiento a la derecha pasando por los puntos de 'camino', y a la altura del escenario se gira a la izquierda y se entra al túnel de aros (de 'boca' a 'salida'), mirando hacia la Ruta 41. 1 px = 5 cm, o sea 20 px = 1 metro.",
-    "inicio": [1980, -80],
-    "camino": [[960, -80]],
-    "tunel": { "boca": [960, -30], "salida": [960, 175], "ancho": 76, "arcos": 10, "alto_m": 3.2 }
+    "_LEEME": "El recorrido arranca en 'inicio' (en el estacionamiento), cruza el túnel y entra a la pista. 'boca' = donde empieza el túnel (afuera), 'salida' = donde termina (adentro). El túnel puede ir en cualquier dirección: hoy entra de costado por la pared derecha.",
+    "inicio": [1330, 300],
+    "tunel": { "boca": [1200, 300], "salida": [1040, 300], "ancho": 76, "arcos": 10, "alto_m": 3.2 }
   },
 
   "zonas": [

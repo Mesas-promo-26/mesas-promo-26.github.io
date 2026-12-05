@@ -123,11 +123,11 @@ function contarDesdePasillo(mesas, cfg) {
 // las paredes, la barra, el escenario, los baños, etc., ni por las mesas.
 // ---------------------------------------------------------------------
 function armarGrilla(cfg, mesas, T) {
-  const R = cfg.recorrido, c = R.celda, P = cfg.paredes, m = R.margen_obstaculos;
-  // La grilla cubre el salón y el túnel (el camino de afuera, del portón al túnel, es fijo)
-  const ext = [T.a, T.b].map(([x, y]) => [x - T.ux * 60, y - T.uy * 60]).concat([T.a, T.b]);
-  const x0 = Math.min(0, ...ext.map(p => p[0] - 60)), y0 = Math.min(P.y1 - 20, ...ext.map(p => p[1] - 60));
-  const x1 = Math.max(P.x2 + 40, ...ext.map(p => p[0] + 60)), y1 = Math.max(P.y2 + 20, ...ext.map(p => p[1] + 60));
+  const R = cfg.recorrido, c = R.celda, P = cfg.paredes, ini = cfg.entrada.inicio;
+  const E = cfg.estacionamiento, m = R.margen_obstaculos;
+  // La grilla cubre el salón, el túnel y el estacionamiento, estén donde estén
+  const x0 = Math.min(0, E.x1, ini[0] - 20), y0 = Math.min(P.y1 - 20, E.y1, ini[1] - 20);
+  const x1 = Math.max(P.x2 + 40, E.x2, ini[0] + 20), y1 = Math.max(P.y2 + 20, E.y2, ini[1] + 20);
   const W = Math.ceil((x1 - x0) / c), H = Math.ceil((y1 - y0) / c);
   const bloq = new Uint8Array(W * H), costo = new Float32Array(W * H).fill(1);
   const Z = R.zona_mesas, pas = cfg.pasillo, mt = T.mt;
@@ -140,7 +140,8 @@ function armarGrilla(cfg, mesas, T) {
     const enSalon = x > P.x1 + m && x < P.x2 - m && y > P.y1 + m && y < P.y2 - m;
     const [lo, co] = T.local(x, y);   // a lo largo del túnel / de costado
     const enTunel = Math.abs(co) < mt - m && lo > -40 && lo < T.largo;
-    let libre = enSalon || enTunel;
+    const enEstac = dentro(x, y, E);
+    let libre = enSalon || enTunel || enEstac;
     // Las paredes del túnel: no se puede entrar al túnel de costado
     if (libre && lo > -4 && lo < T.largo && Math.abs(Math.abs(co) - mt) < m + 3) libre = false;
     bloq[k] = libre ? 0 : 1;
@@ -185,9 +186,7 @@ export function calcularRuta(salon, mesa) {
   const centro = (i, j) => [x0 + (i + .5) * c, y0 + (j + .5) * c];
   const alcance = mesa.r + cfg.recorrido.llegada;
 
-  // El A* arranca en la boca del túnel; lo de antes (portón → camino → boca) es fijo
-  const T = salon.tunel, boca = [T.a[0] + T.ux * 6, T.a[1] + T.uy * 6];
-  let [si, sj] = celda(...boca);
+  let [si, sj] = celda(...cfg.entrada.inicio);
   const ini = libreMasCercana(G, si, sj);
   const N = W * H, g = new Float32Array(N).fill(Infinity), de = new Int32Array(N).fill(-1);
   const cerrado = new Uint8Array(N), heap = new Monticulo();
@@ -218,14 +217,13 @@ export function calcularRuta(salon, mesa) {
   for (let k = fin; k >= 0; k = de[k]) celdas.push(k);
   celdas.reverse();
   let pts = celdas.map(k => centro(k % W, (k / W) | 0));
-  pts[0] = [...T.a];
+  pts[0] = [...cfg.entrada.inicio];
   pts = estirar(G, pts);
   // Por el túnel se camina por el medio: el camino pasa por el centro de la salida
+  const T = salon.tunel;
   const enTunel = p => { const [lo, co] = T.local(p[0], p[1]); return lo > -40 && lo <= T.largo && Math.abs(co) < T.mt; };
   let ultimo = -1; pts.forEach((p, k) => { if (enTunel(p)) ultimo = k; });
   if (ultimo >= 0 && ultimo < pts.length - 1) pts = [pts[0], [...T.b], ...pts.slice(ultimo + 1)];
-  // Adelante: del portón, por el camino de afuera, hasta la boca del túnel
-  pts = [[...cfg.entrada.inicio], ...(cfg.entrada.camino || []).map(p => [...p]), ...pts];
   const suave = redondearEsquinas(pts, 26);
   return { puntos: suave, ...analizar(cfg, suave) };
 }
@@ -304,8 +302,7 @@ const ORD = ["", "1ra", "2da", "3ra", "4ta", "5ta", "6ta", "7ma", "8va", "9na", 
 
 export function indicaciones(mesas, ruta) {
   const m = mesas[0], pasos = [];
-  pasos.push("Entrá por el portón de la calle de tierra y caminá unos 50 metros, con el estacionamiento a tu derecha.");
-  pasos.push("A la altura del escenario, girá a la izquierda y pasá por el túnel de aros (vas mirando hacia la Ruta 41).");
+  pasos.push("Desde el estacionamiento, sobre la Ruta 41, entrá por el túnel de aros que está al costado del salón.");
   if (ruta?.usaPasillo) pasos.push("Cruzá la pista y bajá por el pasillo central, el que arranca justo detrás de la mesa de egresados.");
   else if (ruta?.costado) pasos.push(`Cruzá la pista y bordeá las mesas por el costado ${ruta.costado}.`);
   else if (m.fila === 1) pasos.push("Cruzá la pista hasta la primera fila de mesas.");

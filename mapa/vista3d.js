@@ -75,19 +75,13 @@ export async function crearVista3D(cont, salon) {
 
   // Posiciones útiles del túnel y la ruta (en px del croquis)
   const ini = cfg.entrada.inicio;
-  // Camino de afuera: portón (sobre la calle de tierra) → ~50 m con el estacionamiento a la derecha → boca del túnel
-  const camino = [ini, ...(cfg.entrada.camino || []), TU.a];
-  const calleX1 = ini[0] + 22, calleX2 = calleX1 + 84;                 // calle de tierra, a la derecha de todo
-  const rutaY1 = Math.max(P.y2, E.y2) + 170, rutaY2 = rutaY1 + 92;     // Ruta 41, abajo (del lado de las mesas)
-  const postes = [];
-  for (let x = camino[camino.length - 2][0] + 120; x < ini[0] - 40; x += 260) postes.push([x, ini[1] - 46]);
-  postes.push([E.x1 + 80, E.y1 + 60], [(E.x1 + E.x2) / 2, E.y1 + 60], [E.x2 - 80, E.y1 + 60]);
+  const rutaX1 = E.x2 + 24, rutaX2 = rutaX1 + 92;   // la Ruta 41 pasa por el costado derecho del estacionamiento
 
   await ceder();
   // ---------- PISO: un solo canvas con ruta, estacionamiento, salón, pista, pasillo y alfombras ----------
   {
     const pi = cfg.pista, pa = cfg.pasillo, Zm = cfg.recorrido.zona_mesas;
-    const FX0 = Math.min(P.x1, E.x1) - 72, FX1 = calleX2 + 70, FY0 = Math.min(P.y1, E.y1) - 100, FY1 = rutaY2 + 60, k = .8;
+    const FX0 = Math.min(P.x1, E.x1) - 72, FX1 = rutaX2 + 70, FY0 = Math.min(P.y1, E.y1) - 140, FY1 = Math.max(P.y2, E.y2) + 80, k = .8;
     const [c, g] = lienzo(Math.round((FX1 - FX0) * k), Math.round((FY1 - FY0) * k));
     g.setTransform(k, 0, 0, k, -FX0 * k, -FY0 * k);
     g.fillStyle = "#121611"; g.fillRect(FX0, FY0, FX1 - FX0, FY1 - FY0);   // afuera: pasto de noche
@@ -99,31 +93,21 @@ export async function crearVista3D(cont, salon) {
       }
     };
     manchas(FX0, FY0, FX1, FY1, 120, 10, 40, ["rgba(26,34,22,.6)", "rgba(10,13,9,.5)"]);
-    // Ruta 41 (abajo, de lado a lado) con línea amarilla discontinua y banquinas
-    g.fillStyle = "#1c1c20"; g.fillRect(FX0, rutaY1, FX1 - FX0, rutaY2 - rutaY1);
-    g.fillStyle = "rgba(230,230,230,.5)"; g.fillRect(FX0, rutaY1 + 4, FX1 - FX0, 2); g.fillRect(FX0, rutaY2 - 6, FX1 - FX0, 2);
+    // Ruta 41 (vertical, a la derecha) con línea amarilla discontinua y banquinas
+    g.fillStyle = "#1c1c20"; g.fillRect(rutaX1, FY0, rutaX2 - rutaX1, FY1 - FY0);
+    g.fillStyle = "rgba(230,230,230,.5)"; g.fillRect(rutaX1 + 4, FY0, 2, FY1 - FY0); g.fillRect(rutaX2 - 6, FY0, 2, FY1 - FY0);
     g.strokeStyle = "#c9a227"; g.lineWidth = 3; g.setLineDash([34, 26]);
-    g.beginPath(); g.moveTo(FX0, (rutaY1 + rutaY2) / 2); g.lineTo(FX1, (rutaY1 + rutaY2) / 2); g.stroke(); g.setLineDash([]);
-    // Calle de tierra (a la derecha), sale de la Ruta 41 hacia arriba
-    g.fillStyle = "#3a3024"; g.fillRect(calleX1, FY0, calleX2 - calleX1, rutaY1 - FY0);
-    manchas(calleX1, FY0, calleX2, rutaY1, 60, 5, 16, ["rgba(70,56,38,.5)", "rgba(24,19,13,.4)"]);
+    g.beginPath(); g.moveTo((rutaX1 + rutaX2) / 2, FY0); g.lineTo((rutaX1 + rutaX2) / 2, FY1); g.stroke(); g.setLineDash([]);
     // Estacionamiento de tierra con algo de pasto
     g.fillStyle = "#2c241b"; g.fillRect(E.x1, E.y1, E.x2 - E.x1, E.y2 - E.y1);
     manchas(E.x1, E.y1, E.x2, E.y2, 150, 6, 26, ["rgba(58,46,32,.5)", "rgba(24,19,13,.45)", "rgba(70,56,38,.3)"]);
     manchas(E.x1, E.y1, E.x1 + 40, E.y2, 30, 5, 18, ["rgba(40,56,28,.8)"]);
     manchas(E.x2 - 40, E.y1, E.x2, E.y2, 30, 5, 18, ["rgba(40,56,28,.8)"]);
     manchas(E.x1, E.y1, E.x2, E.y2, 50, 3, 9, ["rgba(44,62,30,.7)"]);
-    // Camino de entrada: del portón hasta el túnel (tierra apisonada con borde de pasto)
-    g.lineJoin = "round"; g.lineCap = "butt";
-    for (const [ancho, color] of [[78, "#2a2419"], [62, "#57483a"]]) {
-      g.strokeStyle = color; g.lineWidth = ancho;
-      g.beginPath(); g.moveTo(calleX1 + 10, ini[1]); camino.forEach(([x, y]) => g.lineTo(x, y)); g.stroke();
-    }
-    // Charcos de luz cálida debajo de los postes (suaves)
-    for (const [px, py] of postes) {
-      const lz = g.createRadialGradient(px, py, 0, px, py, 150);
-      lz.addColorStop(0, "rgba(255,214,160,.16)"); lz.addColorStop(1, "rgba(255,214,160,0)");
-      g.fillStyle = lz; g.fillRect(px - 150, py - 150, 300, 300);
+    // Entrada desde la ruta: huellas gastadas que van de la ruta a la boca del túnel
+    g.strokeStyle = "rgba(84,66,46,.6)"; g.lineWidth = 11; g.lineCap = "round";
+    for (const d of [-15, 15]) {
+      g.beginPath(); g.moveTo(rutaX1, ini[1] + 90 + d); g.quadraticCurveTo(ini[0] + 60, ini[1] + d, TU.a[0] - TU.ux * 30, TU.a[1] + d); g.stroke();
     }
     // Piso del salón
     g.fillStyle = "#26252b"; g.fillRect(P.x1, P.y1, P.x2 - P.x1, P.y2 - P.y1);
@@ -153,7 +137,7 @@ export async function crearVista3D(cont, salon) {
     g.fillStyle = "rgba(225,205,160,.5)"; g.fillRect(pa.x1 + 6, pa.y1, 1.5, pa.y2 - pa.y1); g.fillRect(pa.x2 - 7.5, pa.y1, 1.5, pa.y2 - pa.y1);
     // Alfombra del túnel, desde donde se arranca hasta adentro del salón
     g.strokeStyle = "#5a1a24"; g.lineWidth = TU.ancho - 16; g.lineCap = "butt";
-    g.beginPath(); g.moveTo(TU.a[0] - TU.ux * 12, TU.a[1] - TU.uy * 12); g.lineTo(TU.b[0] + TU.ux * 14, TU.b[1] + TU.uy * 14); g.stroke();
+    g.beginPath(); g.moveTo(ini[0], ini[1]); g.lineTo(TU.b[0] + TU.ux * 14, TU.b[1] + TU.uy * 14); g.stroke();
     // Sombras suaves pintadas en el piso (no cuestan nada al moverse)
     for (const m of salon.mesas) {
       const sg = g.createRadialGradient(m.x + 3, m.y + 4, m.r * .7, m.x + 3, m.y + 4, m.r * 1.45);
@@ -287,13 +271,8 @@ export async function crearVista3D(cont, salon) {
   }
   cartel(cfg.pista.nombre, X((cfg.pista.x1 + cfg.pista.x2) / 2), 2, Z((cfg.pista.y1 + cfg.pista.y2) / 2), 1.2);
   cartel(cfg.pasillo.nombre, X((cfg.pasillo.x1 + cfg.pasillo.x2) / 2), 1.6, Z(cfg.pasillo.y2) - 1.5, .75);
-  cartel(E.nombre, X((E.x1 + E.x2) / 2), 3, Z((E.y1 + E.y2) / 2), 1.1);
-  cartel(E.ruta, X((P.x1 + P.x2) / 2), 1.2, Z((rutaY1 + rutaY2) / 2), 1, "suelo");
-  cartel(E.calle, X((calleX1 + calleX2) / 2), 1.2, Z((ini[1] + rutaY1) / 2), .8, "suelo");
-  cartel("PORTÓN DE ENTRADA", X(ini[0] + 8), 5, Z(ini[1]), .85);
-  // El portón: dos pilares y un travesaño
-  for (const lado of [-1, 1]) caja(ini[0] + 4, ini[1] + lado * 42 - 7, ini[0] + 18, ini[1] + lado * 42 + 7, 3.4, 0x55555c);
-  caja(ini[0] + 6, ini[1] - 49, ini[0] + 16, ini[1] + 49, .22, 0x55555c, { y0: 3.4 });
+  cartel(E.nombre, X((E.x1 + E.x2) / 2), 3, Z((ini[1] + E.y2) / 2 + 60), .95);
+  cartel(E.ruta, X((rutaX1 + rutaX2) / 2), 1.2, Z((ini[1] + E.y2) / 2 + 200), .9, "suelo");
 
   await ceder();
   // ---------- TÚNEL de aros (todo armado "a lo largo" del túnel y después girado hacia donde va) ----------
@@ -316,45 +295,33 @@ export async function crearVista3D(cont, salon) {
     }
   }
   const cartelera = carteleraBienvenida();
+  { grupoTunel.updateMatrixWorld(true); const p = new THREE.Vector3(0, TU.alto_m + 6.2, 0); grupoTunel.localToWorld(p); cartel("ENTRADA", p.x, p.y, p.z, .8); }
 
   await ceder();
-  // ---------- AUTOS en el estacionamiento y postes de luz ----------
+  // ---------- AUTOS en el estacionamiento ----------
   {
     const lugares = [];
-    // Hileras de autos a lo largo del estacionamiento (con algunos lugares vacíos)
-    for (let y = E.y1 + 70; y <= E.y2 - 50; y += 115) for (let x = E.x1 + 50; x <= E.x2 - 40; x += 58)
-      if ((x * 7 + y * 3) % 7 > 2) lugares.push([x, y]);
+    // Dos hileras de autos a lo largo del estacionamiento, dejando libre el paso hacia el túnel
+    const distAlPaso = (x, y) => {   // distancia al tramo "inicio → boca del túnel"
+      const [ax, ay] = ini, [bx, by] = TU.a, dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy || 1;
+      const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / l2));
+      return Math.hypot(x - ax - dx * t, y - ay - dy * t);
+    };
+    for (const cx of [E.x1 + 75, E.x2 - 95]) for (let y = E.y1 + 40; y <= E.y2 - 40; y += 56)
+      if ((cx * 7 + y) % 5 > 1 && distAlPaso(cx, y) > 85 && Math.abs(y - ini[1]) > 70) lugares.push([cx, y]);
     const cuerpo = new THREE.InstancedMesh(new THREE.BoxGeometry(1.8, .7, 4.2), mat(0xffffff), lugares.length);
     const cabina = new THREE.InstancedMesh(new THREE.BoxGeometry(1.6, .55, 2.1), mat(0xffffff), lugares.length);
     const m4 = new THREE.Matrix4(), c = new THREE.Color(), tonos = [0x2a2a30, 0x4a4d55, 0x1a1a1f, 0x5a1a22, 0x9a9da4, 0x233046];
     const base4 = new THREE.Matrix4(), off = new THREE.Matrix4();
     lugares.forEach(([x, y], i) => {
-      // estacionados en fila, un poco torcidos (es de tierra)
-      const giro = Math.sin(i * 12.9) * .15 + (i % 2) * Math.PI, ox = Math.sin(i * 7.3) * 8, oy = Math.cos(i * 5.1) * 6;
+      // estacionados mirando hacia la ruta, un poco torcidos (es de tierra)
+      const giro = Math.PI / 2 + Math.sin(i * 12.9) * .2, ox = Math.sin(i * 7.3) * 8, oy = Math.cos(i * 5.1) * 6;
       base4.makeRotationY(giro).setPosition(X(x + ox), 0, Z(y + oy));
       cuerpo.setMatrixAt(i, m4.multiplyMatrices(base4, off.makeTranslation(0, .55, 0)));
       cabina.setMatrixAt(i, m4.multiplyMatrices(base4, off.makeTranslation(0, 1.15, .2)));
       c.set(tonos[i % tonos.length]); cuerpo.setColorAt(i, c); cabina.setColorAt(i, c.multiplyScalar(.6));
     });
     scene.add(cuerpo, cabina);
-    const palo = new THREE.InstancedMesh(new THREE.CylinderGeometry(.09, .12, 7, 6), mat(0x2f2f34), postes.length);
-    const foco = new THREE.InstancedMesh(new THREE.BoxGeometry(.6, .16, .3), new THREE.MeshBasicMaterial({ color: 0xffe9c8 }), postes.length);
-    postes.forEach(([x, y], i) => { palo.setMatrixAt(i, m4.makeTranslation(X(x), 3.5, Z(y))); foco.setMatrixAt(i, m4.makeTranslation(X(x), 7, Z(y))); });
-    scene.add(palo, foco);
-    // Árboles: la arboleda entre el camino y la Ruta 41, y una hilera junto a la ruta
-    const arboles = [];
-    for (let y = ini[1] + 90; y < rutaY1 - 40; y += 85) for (let x = P.x2 + 70; x < calleX1 - 40; x += 85) arboles.push([x + Math.sin(x * y) * 22, y + Math.cos(x + y) * 22]);
-    for (let x = P.x1 + 20; x < P.x2 + 40; x += 95) arboles.push([x + Math.sin(x) * 20, (P.y2 + rutaY1) / 2 + Math.cos(x) * 15]);
-    const tronco = new THREE.InstancedMesh(new THREE.CylinderGeometry(.14, .2, 2.4, 5), mat(0x3a2c20), arboles.length);
-    const copa = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1.7, 0), mat(0xffffff), arboles.length);
-    const verdes = [0x24361f, 0x2d4226, 0x1e2e1a, 0x34492b], esc = new THREE.Matrix4(), esc2 = new THREE.Matrix4();
-    arboles.forEach(([x, y], i) => {
-      const s = .8 + ((i * 37) % 10) / 18;
-      tronco.setMatrixAt(i, m4.makeTranslation(X(x), 1.2 * s, Z(y)).multiply(esc.makeScale(s, s, s)));
-      copa.setMatrixAt(i, m4.makeTranslation(X(x), 3.2 * s, Z(y)).multiply(esc.makeRotationY(i)).multiply(esc2.makeScale(s, s * 1.15, s)));
-      c.set(verdes[i % verdes.length]); copa.setColorAt(i, c);
-    });
-    scene.add(tronco, copa);
   }
 
   await ceder();
@@ -516,9 +483,8 @@ export async function crearVista3D(cont, salon) {
     const malla = new THREE.Mesh(geo, matCinta); malla.frustumCulled = false; malla.renderOrder = 2;
     scene.add(malla);
     // Metros hasta la salida del túnel: ahí la cámara va bajita, después se eleva
-    let afuera = 0; for (let i = 1; i < camino.length; i++) afuera += Math.hypot(camino[i][0] - camino[i - 1][0], camino[i][1] - camino[i - 1][1]);
-    const metrosBoca = afuera * S, metrosTunel = (afuera + TU.largo) * S;
-    ruta = { malla, largo, puntoEn, metrosTunel, metrosBoca };
+    const metrosTunel = Math.hypot(TU.b[0] - ini[0], TU.b[1] - ini[1]) * S;
+    ruta = { malla, largo, puntoEn, metrosTunel };
   }
 
   // ---------- Pantalla del escenario: logo y, cuando hay familia, su saludo ----------
@@ -594,7 +560,7 @@ export async function crearVista3D(cont, salon) {
   // =====================================================================
   const LIM = { dMin: 12, dMax: 160, inclMax: 1.12 };
   const estado = { centro: new THREE.Vector3(), d: 60, giro: 0, incl: .8 };
-  const bordes = { x1: X(Math.min(P.x1, E.x1)) - 4, x2: X(Math.max(P.x2, calleX2)), z1: Z(Math.min(P.y1, E.y1)) - 6, z2: Z(rutaY2) };
+  const bordes = { x1: X(P.x1) - 4, x2: X(Math.max(P.x2, E.x2)), z1: Z(Math.min(P.y1, E.y1)) - 6, z2: Z(Math.max(P.y2, E.y2)) + 4 };
   const mira = new THREE.Vector3();   // hacia dónde mira la cámara ahora
   function limitar() {
     estado.d = THREE.MathUtils.clamp(estado.d, LIM.dMin, LIM.dMax);
@@ -604,7 +570,7 @@ export async function crearVista3D(cont, salon) {
     estado.centro.y = 0;
   }
   const posDe = (e, v = new THREE.Vector3()) => v.set(
-    e.centro.x + Math.sin(e.incl) * Math.sin(e.giro) * e.d, Math.cos(e.incl) * e.d, e.centro.z + Math.sin(e.incl) * Math.cos(e.giro) * e.d);
+    e.centro.x + Math.sin(e.incl) * Math.sin(e.giro) * e.d, (e.centro.y || 0) + Math.cos(e.incl) * e.d, e.centro.z + Math.sin(e.incl) * Math.cos(e.giro) * e.d);
   function aplicar() { posDe(estado, camera.position); mira.copy(estado.centro); camera.lookAt(mira); camera.updateMatrixWorld(); }
   // Lee la cámara actual y la pasa a los 4 números (cuando una animación se corta a mitad de camino)
   function desdeCamara() {
@@ -764,67 +730,87 @@ export async function crearVista3D(cont, salon) {
     const k = THREE.MathUtils.clamp(.9 / camera.aspect, 1, 1.5);
     return { centro: new THREE.Vector3(4, 0, 2), d: 60 * k, giro: Math.atan2(-12, 40), incl: Math.atan2(41.76, 40) };
   }
-  // Desde el recorrido (cámara libre): vuela en línea recta hasta la pose y después la deja manejable
+  // Cámara actual pasada a "centro, distancia, giro, inclinación" (sin limitar)
+  function poseActual() {
+    const o = camera.position.clone().sub(mira), d = Math.max(.5, o.length());
+    return { centro: mira.clone(), d, giro: Math.atan2(o.x, o.z), incl: Math.acos(THREE.MathUtils.clamp(o.y / d, -1, 1)) };
+  }
+  // Desde el recorrido (cámara libre): vuela en un arco suave hasta la pose y después la deja manejable
   function viajarA(p, dur = 1.3) {
-    viaje = { dPos: camera.position.clone(), dMira: mira.clone(), aPos: posDe(p), aMira: p.centro.clone(), destino: p, t: 0, dur };
+    const de = poseActual(), giro = de.giro + Math.atan2(Math.sin(p.giro - de.giro), Math.cos(p.giro - de.giro));
+    viaje = { de, a: { ...p, giro, centro: p.centro.clone().setY(0) }, destino: p, t: 0, dur };
     anim = null; modo = "viaje";
   }
+  const vPose = { centro: new THREE.Vector3(), d: 1, giro: 0, incl: 0 };
+  function mezclarPoses(A, B, e, out) {
+    out.centro.lerpVectors(A.centro, B.centro, e);
+    out.d = Math.exp(THREE.MathUtils.lerp(Math.log(A.d), Math.log(B.d), e));
+    out.giro = THREE.MathUtils.lerp(A.giro, B.giro, e); out.incl = THREE.MathUtils.lerp(A.incl, B.incl, e);
+    return out;
+  }
+  const salida = t => 1 - Math.pow(1 - t, 3);   // arranca rápido y frena suave (para botones y gestos)
   // Ya manejable: anima los 4 números (gira por el camino más corto)
   function animarA(p, dur = .45) {
     if (modo !== "libre") return viajarA(p, dur);
     const giro = estado.giro + Math.atan2(Math.sin(p.giro - estado.giro), Math.cos(p.giro - estado.giro));
-    anim = { de: { centro: estado.centro.clone(), d: estado.d, giro: estado.giro, incl: estado.incl }, a: { ...p, giro, centro: p.centro.clone().setY(0) }, t: 0, dur };
+    anim = { de: { centro: estado.centro.clone(), d: estado.d, giro: estado.giro, incl: estado.incl }, a: { ...p, giro, centro: p.centro.clone().setY(0) }, t: 0, dur, curva: dur <= .5 ? salida : suave };
     inercia = null;
   }
   function liberar() { modo = "libre"; aplicar(); alTerminar?.(); }
 
   const INTRO = 12;   // metros de "toma de presentación" antes de entrar al túnel
   function poseDelRecorrido(d, pos, objetivo) {
-    const L = THREE.MathUtils.lerp;
     const k = entre(ruta.metrosTunel - 1, ruta.metrosTunel + 9, d);   // 0 dentro del túnel, 1 ya en la pista
-    const kb = entre(ruta.metrosBoca - 12, ruta.metrosBoca - 2, d);    // 0 por el camino de afuera, 1 llegando al túnel
-    const ki = entre(-INTRO, -1, d);                                   // 0 al principio de la presentación, 1 ya en el portón
-    ruta.puntoEn(d - L(12, L(L(7, 4, kb), 10, k), ki), pos).y = L(3, L(L(3.2, 1.8, kb), 9, k), ki);
-    ruta.puntoEn(d + L(INTRO + 2, L(L(9, 6, kb), 9, k), ki), objetivo).y = L(5.2, L(L(1.7, 1.5, kb), 0, k), ki);
+    const ki = entre(-INTRO, -1, d);                                   // 0 al principio de la presentación, 1 ya en la boca
+    ruta.puntoEn(d - THREE.MathUtils.lerp(12, THREE.MathUtils.lerp(4, 10, k), ki), pos).y = THREE.MathUtils.lerp(3, THREE.MathUtils.lerp(1.8, 9, k), ki);
+    ruta.puntoEn(d + THREE.MathUtils.lerp(INTRO + 2, THREE.MathUtils.lerp(6, 9, k), ki), objetivo).y = THREE.MathUtils.lerp(5.2, THREE.MathUtils.lerp(1.5, 0, k), ki);
   }
   function arrancarRecorrido() {
     if (!ruta) { viajarA(poseFinal(), 1.6); return; }
-    u = -INTRO; vel = ruta.largo / THREE.MathUtils.clamp(ruta.largo / 8, 6, 12);
+    u = -INTRO; vel = ruta.largo / THREE.MathUtils.clamp(ruta.largo / 7, 6, 11);
     matCinta.uniforms.uRevelado.value = 0;
     poseDelRecorrido(u, camera.position, mira); camera.lookAt(mira);
-    caminante.visible = true; viaje = anim = inercia = null; modo = "recorrido"; tArranque = t;
+    pS.copy(camera.position); mS.copy(mira);
+    caminante.visible = true; viaje = anim = inercia = null; modo = "recorrido"; tArranque = t; llegada = -9;
   }
   function saltarAlFinal() {
     if (modo !== "recorrido") return;
     u = ruta.largo; matCinta.uniforms.uRevelado.value = ruta.largo + 1;
     ruta.puntoEn(u, caminante.position);
-    viajarA(poseFinal(), .7);
+    viajarA(poseFinal(), .9); llegada = t;
   }
 
   // ---------- CUADRO A CUADRO ----------
   const reloj = new THREE.Clock(); let t = 0;
-  const pDeseada = new THREE.Vector3(), mDeseada = new THREE.Vector3();
+  const pDeseada = new THREE.Vector3(), mDeseada = new THREE.Vector3(), pS = new THREE.Vector3(), mS = new THREE.Vector3();
+  let llegada = -9;   // momento en que el recorrido llegó a la mesa (el marcador hace un saltito)
   let cuadros = 0, acumulado = 0, ignorar = 40;
 
   function cuadro() {
     const dt = Math.min(.05, reloj.getDelta()); t += dt;
     matCinta.uniforms.uTiempo.value = t;
-    pin.position.y = 2.6 + Math.sin(t * 2) * .18;   // el marcador flota despacito
+    const tl = t - llegada, salto = tl < .9 ? Math.sin(Math.PI * tl / .9) * (1 - tl / .9) * 1.6 : 0;
+    pin.position.y = 2.6 + Math.sin(t * 2) * .18 + salto;   // el marcador flota despacito (y salta al llegar)
     const o = (t * .45) % 1; onda.scale.setScalar(rMesa * 1.1 + o * 2.6); onda.material.opacity = (1 - o) * .55;
     matDestacada.emissive.setRGB(.16 + .1 * Math.sin(t * 3), 0, .02);
 
     if (modo === "recorrido") {
-      u = Math.min(ruta.largo, u + vel * dt * Math.min(1, .3 + (t - tArranque) * 1.4) * (u < -2 ? .75 : 1));
+      // arranca suave, va parejo y frena suave en los últimos metros
+      const frena = THREE.MathUtils.clamp((ruta.largo - u) / 7, .22, 1);
+      u = Math.min(ruta.largo, u + vel * dt * Math.min(1, .3 + (t - tArranque) * 1.4) * (u < -2 ? .75 : 1) * frena);
       matCinta.uniforms.uRevelado.value = u + .4;
       ruta.puntoEn(u, caminante.position);
       caminante.position.y = Math.abs(Math.sin(t * 8)) * .08;
       poseDelRecorrido(u, pDeseada, mDeseada);
-      const s = 1 - Math.exp(-dt * 3.2);
-      camera.position.lerp(pDeseada, s); mira.lerp(mDeseada, s); camera.lookAt(mira);
-      if (u >= ruta.largo) viajarA(poseFinal(), 2.2);
+      // Doble suavizado: las curvas del camino se sienten redondas, sin tirones
+      const s1 = 1 - Math.exp(-dt * 5), s2 = 1 - Math.exp(-dt * 4.2);
+      pS.lerp(pDeseada, s1); mS.lerp(mDeseada, s1);
+      camera.position.lerp(pS, s2); mira.lerp(mS, s2); camera.lookAt(mira);
+      if (u >= ruta.largo) { viajarA(poseFinal(), 2); llegada = t; }
     } else if (modo === "viaje") {
       viaje.t += dt / viaje.dur; const e = suave(Math.min(1, viaje.t));
-      camera.position.lerpVectors(viaje.dPos, viaje.aPos, e); mira.lerpVectors(viaje.dMira, viaje.aMira, e); camera.lookAt(mira);
+      mezclarPoses(viaje.de, viaje.a, e, vPose);
+      posDe(vPose, camera.position); mira.copy(vPose.centro); camera.lookAt(mira);
       if (viaje.t >= 1) {
         const p = viaje.destino; viaje = null;
         estado.centro.copy(p.centro).setY(0); estado.d = p.d; estado.giro = p.giro; estado.incl = p.incl; limitar();
@@ -832,10 +818,8 @@ export async function crearVista3D(cont, salon) {
       }
     } else if (modo === "libre") {
       if (anim) {
-        anim.t += dt / anim.dur; const e = suave(Math.min(1, anim.t)), A = anim.de, B = anim.a;
-        estado.centro.lerpVectors(A.centro, B.centro, e);
-        estado.d = Math.exp(THREE.MathUtils.lerp(Math.log(A.d), Math.log(B.d), e));
-        estado.giro = THREE.MathUtils.lerp(A.giro, B.giro, e); estado.incl = THREE.MathUtils.lerp(A.incl, B.incl, e);
+        anim.t += dt / anim.dur;
+        mezclarPoses(anim.de, anim.a, anim.curva(Math.min(1, anim.t)), estado);
         if (anim.t >= 1) anim = null;
         limitar();
       } else if (inercia && !dedos.size) {
