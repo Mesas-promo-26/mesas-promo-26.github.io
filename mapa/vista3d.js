@@ -12,6 +12,9 @@ const ROJO = 0xff2440, FONDO = 0x050203;
 const suave = t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;   // curva de aceleración
 // Deja respirar al celular entre pedazo y pedazo del armado (así nada se traba)
 const ceder = () => new Promise(r => globalThis.scheduler?.yield ? scheduler.yield().then(r) : setTimeout(r, 0));
+// Achica la letra hasta que el texto entre en el ancho disponible (para nombres largos)
+const ajustar = (g, txt, anchoMax, tam, molde) => { do { g.font = molde(tam); } while (g.measureText(txt).width > anchoMax && (tam -= 2) > 14); };
+const textoMesas = n => n.length === 1 ? `MESA ${n[0]}` : n.length === 2 ? `MESAS ${n[0]} Y ${n[1]}` : `MESAS ${n[0]} A ${n.at(-1)}`;
 const entre = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
 export async function crearVista3D(cont, salon) {
@@ -173,6 +176,7 @@ export async function crearVista3D(cont, salon) {
   await ceder();
   // ---------- ZONAS (escenario, barra, baños...) ----------
   const carteles = [], haces = [];
+  let pantallaLienzo = null, pantallaTex = null;   // la pantalla del escenario (se redibuja por familia)
   for (const z of cfg.zonas) {
     let tope = z.alto_m;
     if (z.tipo === "escenario") {
@@ -227,8 +231,8 @@ export async function crearVista3D(cont, salon) {
     carteles.push(cartel(E.nombre, X(E.x2 - 90), 3, Z(E.y1 + 40), 1));
     carteles.push(cartel(E.ruta, X(E.x1 + 140), 1.6, Z(E.y1 - 70), .9, true));
   }
-  const lamparitas = carteleraBienvenida();
-  carteles.push(cartel("ENTRADA", X(T.x), T.alto_m + 6.4, Z(T.y1), .8));
+  const cartelera = carteleraBienvenida(), lamparitas = cartelera.luces;
+  carteles.push(cartel("ENTRADA", X(T.x), T.alto_m + 7.5, Z(T.y1), .8));
 
   await ceder();
   // ---------- TÚNEL de arcos con luces LED rojas que corren ----------
@@ -359,7 +363,7 @@ export async function crearVista3D(cont, salon) {
   function destacar(lista) {
     destacadas.forEach(d => { scene.remove(d.mesa, d.halo, d.aro); d.mesa.material.dispose(); });
     destacadas.length = 0;
-    if (etiquetaPin) { pin.remove(etiquetaPin); etiquetaPin.material.map.dispose(); etiquetaPin = null; }
+    if (etiquetaPin) { pin.remove(etiquetaPin.sprite); etiquetaPin.sprite.material.map.dispose(); etiquetaPin.sprite.material.dispose(); etiquetaPin = null; }
     pintarMesas(lista.length > 0);
     if (!lista.length) { pin.visible = onda.visible = false; return; }
     centroMesa.set(0, 0, 0);
@@ -373,7 +377,7 @@ export async function crearVista3D(cont, salon) {
     }
     centroMesa.divideScalar(lista.length).setY(0);
     const n = lista.map(m => m.numero);
-    etiquetaPin = cartel(n.length === 1 ? `MESA ${n[0]}` : n.length === 2 ? `MESAS ${n[0]} Y ${n[1]}` : `MESAS ${n[0]} A ${n.at(-1)}`, 0, 2.9, 0, 1.25, false, true);
+    etiquetaPin = cartel(textoMesas(n), 0, 2.9, 0, 1.25, false, true);
     scene.remove(etiquetaPin.sprite); pin.add(etiquetaPin.sprite);
     carteles.pop();   // la etiqueta del pin se escala aparte
     pin.position.copy(centroMesa); pin.visible = true;
@@ -484,22 +488,35 @@ export async function crearVista3D(cont, salon) {
     }
   }
 
+  // Pantalla del escenario: logo de la promo y, cuando hay familia, su saludo personal
   function texturaPantalla() {
-    const [c, g] = lienzo(1024, 430);
+    pantallaLienzo = lienzo(1024, 430);
+    pantallaTex = textura(pantallaLienzo[0]);
+    dibujarPantalla(null, null);
+    return pantallaTex;
+  }
+  function dibujarPantalla(nombre, mesasTxt) {
+    const g = pantallaLienzo[1];
     const gr = g.createLinearGradient(0, 0, 0, 430); gr.addColorStop(0, "#1a0308"); gr.addColorStop(1, "#050102");
     g.fillStyle = gr; g.fillRect(0, 0, 1024, 430);
-    const logo = document.querySelector("img.logo");
     const rg = g.createRadialGradient(512, 175, 20, 512, 175, 420); rg.addColorStop(0, "rgba(255,36,64,.35)"); rg.addColorStop(1, "rgba(255,36,64,0)");
     g.fillStyle = rg; g.fillRect(0, 0, 1024, 430);
-    if (logo && logo.complete && logo.naturalWidth) {
-      const w = 860, h = w * logo.naturalHeight / logo.naturalWidth;
-      g.drawImage(logo, (1024 - w) / 2, 175 - h / 2, w, h);
+    g.textAlign = "center"; g.textBaseline = "middle";
+    const logo = document.querySelector("img.logo"), hayLogo = logo && logo.complete && logo.naturalWidth;
+    if (!nombre) {
+      if (hayLogo) { const w = 860, h = w * logo.naturalHeight / logo.naturalWidth; g.drawImage(logo, (1024 - w) / 2, 175 - h / 2, w, h); }
+      else { g.font = "italic 900 170px Saira, Arial Black, sans-serif"; g.fillStyle = "#fff"; g.fillText("INDU 26", 512, 200); }
+      g.font = "800 46px Archivo, Arial, sans-serif"; g.fillStyle = "#ffd0d7"; g.fillText("P R O M O   2 0 2 6", 512, 380);
     } else {
-      g.font = "italic 900 170px Saira, Arial Black, sans-serif"; g.textAlign = "center"; g.fillStyle = "#fff"; g.fillText("INDU 26", 512, 240);
+      if (hayLogo) { const w = 360, h = w * logo.naturalHeight / logo.naturalWidth; g.drawImage(logo, (1024 - w) / 2, 62 - h / 2, w, h); }
+      g.fillStyle = "#ffd0d7"; g.font = "800 40px Archivo, Arial, sans-serif"; g.fillText("¡ B I E N V E N I D O S !", 512, 148);
+      const txt = nombre.toUpperCase();
+      ajustar(g, txt, 940, 104, t => `italic 900 ${t}px Saira, Arial Black, sans-serif`);
+      g.lineJoin = "round"; g.strokeStyle = "rgba(255,36,64,.45)"; g.lineWidth = 14; g.strokeText(txt, 512, 248);
+      g.fillStyle = "#fff"; g.fillText(txt, 512, 248);
+      g.fillStyle = "#ff2440"; g.font = "italic 900 78px Saira, Arial Black, sans-serif"; g.fillText(mesasTxt || "", 512, 360);
     }
-    g.font = "800 46px Archivo, Arial, sans-serif"; g.textAlign = "center"; g.fillStyle = "#ffd0d7";
-    g.fillText("P R O M O   2 0 2 6", 512, 380);
-    return textura(c);
+    pantallaTex.needsUpdate = true;
   }
 
   // Haces de luz desde arriba del escenario
@@ -545,14 +562,30 @@ export async function crearVista3D(cont, salon) {
         gl.fillStyle = rg; gl.fillRect(x - 12, y - 12, 24, 24);
       }
     }
-    const ancho = 6.4, alto = ancho * H / W, y0 = T.alto_m + .35;
+    const ancho = 6.4, alto = ancho * H / W, y0 = T.alto_m + 1.45;
     const grupo = new THREE.Group(); grupo.position.set(X(T.x), y0 + alto / 2, Z(T.y1) - .2); grupo.rotation.set(-.12, Math.PI, 0, "YXZ"); scene.add(grupo);   // mira hacia el estacionamiento
     const geo = new THREE.PlaneGeometry(ancho, alto);
     grupo.add(new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: textura(c), transparent: true, side: THREE.DoubleSide })));
     const luces = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: textura(cl), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
     luces.position.z = .02; grupo.add(luces);
     const hb = halo(9, .35); hb.position.z = -.3; grupo.add(hb);
-    return luces.material;
+    // Letrero colgante con el nombre de la familia (se dibuja en cada búsqueda)
+    const [cb, gb] = lienzo(1024, 150), texB = textura(cb);
+    const letrero = new THREE.Mesh(new THREE.PlaneGeometry(7.2, 7.2 * 150 / 1024), new THREE.MeshBasicMaterial({ map: texB, transparent: true, side: THREE.DoubleSide }));
+    letrero.position.set(X(T.x), T.alto_m + .78, Z(T.y1) - .25); letrero.rotation.y = Math.PI; letrero.visible = false; scene.add(letrero);
+    return { luces: luces.material, ponerNombre(nombre) {
+      letrero.visible = !!nombre; if (!nombre) return;
+      gb.clearRect(0, 0, 1024, 150);
+      gb.beginPath(); gb.roundRect ? gb.roundRect(8, 8, 1008, 134, 30) : gb.rect(8, 8, 1008, 134);
+      gb.strokeStyle = "rgba(255,36,64,.3)"; gb.lineWidth = 16; gb.stroke();
+      gb.fillStyle = "rgba(14,3,6,.92)"; gb.fill(); gb.strokeStyle = "#ff2440"; gb.lineWidth = 5; gb.stroke();
+      gb.textAlign = "center"; gb.textBaseline = "middle";
+      gb.fillStyle = "#ffd0d7"; gb.font = "800 30px Archivo, Arial, sans-serif"; gb.fillText("B I E N V E N I D A   L A   F A M I L I A   D E", 512, 46);
+      const txt = nombre.toUpperCase();
+      ajustar(gb, txt, 940, 62, t => `italic 900 ${t}px Saira, Arial Black, sans-serif`);
+      gb.fillStyle = "#fff"; gb.fillText(txt, 512, 102);
+      texB.needsUpdate = true;
+    } };
   }
 
   await ceder();
@@ -749,8 +782,8 @@ export async function crearVista3D(cont, salon) {
   function poseDelRecorrido(d, pos, objetivo) {
     const k = entre(ruta.metrosTunel - 1, ruta.metrosTunel + 9, d);   // 0 dentro del túnel, 1 ya en la pista
     const ki = entre(-INTRO, -1, d);                                   // 0 al principio de la presentación, 1 ya en la boca
-    ruta.puntoEn(d - THREE.MathUtils.lerp(9, THREE.MathUtils.lerp(4, 10, k), ki), pos).y = THREE.MathUtils.lerp(3.2, THREE.MathUtils.lerp(1.8, 9, k), ki);
-    ruta.puntoEn(d + THREE.MathUtils.lerp(INTRO + 2, THREE.MathUtils.lerp(6, 9, k), ki), objetivo).y = THREE.MathUtils.lerp(4.2, THREE.MathUtils.lerp(1.5, 0, k), ki);
+    ruta.puntoEn(d - THREE.MathUtils.lerp(12, THREE.MathUtils.lerp(4, 10, k), ki), pos).y = THREE.MathUtils.lerp(3, THREE.MathUtils.lerp(1.8, 9, k), ki);
+    ruta.puntoEn(d + THREE.MathUtils.lerp(INTRO + 2, THREE.MathUtils.lerp(6, 9, k), ki), objetivo).y = THREE.MathUtils.lerp(5.4, THREE.MathUtils.lerp(1.5, 0, k), ki);
   }
 
   function arrancarRecorrido() {
@@ -839,8 +872,11 @@ export async function crearVista3D(cont, salon) {
   return {
     tipo: "3d",
     // Muestra una familia: resalta sus mesas y prepara el recorrido (todavía no lo arranca)
-    mostrar(lista, rutaCalc) {
+    mostrar(lista, rutaCalc, extra = {}) {
       destacar(lista); ponerRuta(rutaCalc?.puntos);
+      // Saludo personal en la pantalla del escenario y en el letrero de la entrada
+      const mt = lista.length ? textoMesas(lista.map(m => m.numero)) : null;
+      dibujarPantalla(extra.nombre || null, mt); cartelera.ponerNombre(extra.nombre || null);
       modo = "espera"; controles.enabled = false;
       if (ruta) { poseDelRecorrido(-INTRO, camera.position, mira); camera.lookAt(mira); }
       renderer.render(scene, camera);

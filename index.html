@@ -133,7 +133,13 @@ main { display: grid; gap: 34px; padding-block: 8px 60px; }
 .tip button { display: inline-flex; align-items: center; gap: 7px; padding: 8px 14px; border-radius: 999px; font-weight: 700; font-size: 14px; color: #fff;
   background: rgba(255,36,64,.12); border: 1px solid rgba(255,70,92,.5); box-shadow: 0 0 14px rgba(255,36,64,.2); transition: background .15s, box-shadow .15s; }
 .tip button:hover { background: rgba(255,36,64,.25); box-shadow: 0 0 20px rgba(255,36,64,.45); }
-.ver { grid-column: 1 / -1; display: inline-flex; align-items: center; gap: 6px; justify-self: start; font-size: 12.5px; font-weight: 700; color: #ff9aa7; letter-spacing: .02em; }
+.ver { grid-column: 1 / -1; display: inline-flex; align-items: center; justify-content: center; gap: 8px; justify-self: stretch; min-height: 46px; padding: 10px 16px; border-radius: 14px;
+  font-size: 15px; font-weight: 800; color: #fff; letter-spacing: .01em; touch-action: manipulation;
+  background: rgba(255,36,64,.14); border: 1px solid rgba(255,70,92,.6); box-shadow: 0 0 18px rgba(255,36,64,.22), inset 0 1px 0 rgba(255,255,255,.06); transition: background .15s; }
+.ver:active { background: rgba(255,36,64,.3); }
+.ver svg { animation: bajar 1.6s ease-in-out infinite; }
+@keyframes bajar { 50% { transform: translateY(3px); } }
+@media (prefers-reduced-motion: reduce) { .ver svg { animation: none; } }
 .ver svg { transition: transform .15s; }
 .card:hover .ver svg { transform: translateY(2px); }
 
@@ -419,6 +425,7 @@ function tarjeta(x) {
     <span class="who"><strong>${esc(x.nombre)}</strong><small><i class="dot"></i>${esc(x.curso)}${c.area ? " · " + c.area : ""}</small></span>
     <span class="tablero"><span class="lbl">${cant === 1 ? "Mesa" : "Mesas"}</span><span class="num" data-final="${esc(num)}">${num}</span><span class="cant">${cant === 1 ? "1 mesa" : cant + " mesas, una al lado de la otra"}</span></span>
     <span class="sr">${txt}</span>
+    <button type="button" class="ver" data-ir-mapa>Ver cómo llegar a tu mesa <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"/></svg></button>
   </div>`;
 }
 
@@ -468,9 +475,19 @@ function elegirFamilia(i) {
 }
 function sinMapa() { familiasMapa = []; window.mapaPendiente = null; if (window.ocultarMapa) window.ocultarMapa(); }
 results.addEventListener("click", e => {
-  const card = e.target.closest(".card"); if (!card || familiasMapa.length < 2) return;
-  elegirFamilia([...results.querySelectorAll(".card")].indexOf(card));
+  const card = e.target.closest(".card"); if (!card) return;
+  const i = [...results.querySelectorAll(".card")].indexOf(card);
+  if (familiasMapa.length > 1 && !card.classList.contains("on")) elegirFamilia(i);
+  if (e.target.closest("[data-ir-mapa]")) irAlMapa();
 });
+// "Ver cómo llegar": baja hasta el mapa (si todavía se está preparando, espera un momento)
+function irAlMapa() {
+  const mapa = document.getElementById("mapa"), t0 = Date.now();
+  (function ir() {
+    if (mapa.hidden && Date.now() - t0 < 4000) return setTimeout(ir, 120);
+    mapa.scrollIntoView({ behavior: motion ? "smooth" : "auto", block: "start" });
+  })();
+}
 const cargandoHTML = `<div class="buscando" role="status"><span class="ficha-gira" aria-hidden="true"></span>Buscando la mesa…</div>`;
 let ultimaClave = null, tiembla = false;
 const motion = !matchMedia("(prefers-reduced-motion: reduce)").matches;

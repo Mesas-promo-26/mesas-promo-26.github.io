@@ -126,7 +126,7 @@ window.mostrarMapa = async (familia) => {
   const ruta = logica.calcularRuta(salon, mesas[0]);
   await ceder();
   if (yo !== pedido) return;
-  vista.mostrar(mesas, ruta);
+  vista.mostrar(mesas, ruta, { nombre: familia.nombre });
   $("mapa-pasos").innerHTML = logica.indicaciones(mesas, ruta).map(p => `<li>${p}</li>`).join("");
   pendiente = true;
   actualizarPausa();
