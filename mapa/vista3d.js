@@ -35,7 +35,8 @@ export async function crearVista3D(cont, salon) {
   cont.prepend(renderer.domElement);
 
   const scene = new THREE.Scene();
-  scene.fog = new THREE.Fog(0x0a0306, 80, 200);
+  scene.fog = new THREE.Fog(0x0a0306, 80, 200);   // se ajusta en cada cuadro según qué tan lejos está la cámara
+  const cieloGrupo = new THREE.Group(); scene.add(cieloGrupo);   // el cielo acompaña a la cámara: nunca se sale de él
   {
     // Cúpula de cielo: negro arriba, resplandor rojo en el horizonte (como las luces de una ciudad)
     const cielo = new THREE.Mesh(new THREE.SphereGeometry(260, 24, 12), new THREE.ShaderMaterial({
@@ -47,16 +48,21 @@ export async function crearVista3D(cont, salon) {
         c += vec3(.35,.02,.06) * exp(-abs(h) * 18.) ;
         gl_FragColor = vec4(c, 1.); }`,
     }));
-    scene.add(cielo);
+    cieloGrupo.add(cielo);
     const n = 260, pos = new Float32Array(n * 3);
     for (let i = 0; i < n; i++) {
       const a = Math.random() * 6.283, e = .12 + Math.random() * 1.3, r = 240;
       pos.set([Math.cos(a) * Math.cos(e) * r, Math.sin(e) * r, Math.sin(a) * Math.cos(e) * r], i * 3);
     }
     const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
-    scene.add(new THREE.Points(g, new THREE.PointsMaterial({ color: 0xffe6ea, size: 1.4, sizeAttenuation: false, fog: false, transparent: true, opacity: .7 })));
+    cieloGrupo.add(new THREE.Points(g, new THREE.PointsMaterial({ color: 0xffe6ea, size: 1.4, sizeAttenuation: false, fog: false, transparent: true, opacity: .7 })));
   }
-  const camera = new THREE.PerspectiveCamera(50, 1, .3, 400);
+  // Campo de noche alrededor del terreno: al alejarse no queda un vacío negro
+  {
+    const campo = new THREE.Mesh(new THREE.CircleGeometry(700, 48), new THREE.MeshBasicMaterial({ color: 0x0b120a }));
+    campo.rotation.x = -Math.PI / 2; campo.position.y = -.12; scene.add(campo);
+  }
+  const camera = new THREE.PerspectiveCamera(50, 1, .3, 900);
   scene.add(new THREE.HemisphereLight(0xffe4e8, 0x2a0610, 2.4));
   const sol = new THREE.DirectionalLight(0xffffff, 1.4);
   sol.position.set(-20, 40, 30);
@@ -703,7 +709,7 @@ export async function crearVista3D(cont, salon) {
   // ---------- CÁMARA y CONTROLES ----------
   const controles = new OrbitControls(camera, renderer.domElement);
   controles.enableDamping = true; controles.dampingFactor = .08;
-  controles.maxPolarAngle = 1.42; controles.minDistance = 13; controles.maxDistance = 170;
+  controles.maxPolarAngle = 1.42; controles.minDistance = 13; controles.maxDistance = 160;   // alcanza para ver todo el salón aun en celulares angostos
   controles.enabled = false;
   controles.rotateSpeed = .75; controles.zoomSpeed = 1.1; controles.panSpeed = .9;
   controles.screenSpacePanning = false;   // mover = deslizarse sobre el piso, como un mapa
@@ -804,6 +810,7 @@ export async function crearVista3D(cont, salon) {
   // ---------- CUADRO A CUADRO ----------
   const reloj = new THREE.Clock(); let t = 0;
   const pDeseada = new THREE.Vector3(), mDeseada = new THREE.Vector3();
+  const corrimiento = new THREE.Vector3();
   let cuadros = 0, acumulado = 0, ignorar = 40;
 
   function cuadro() {
@@ -836,9 +843,20 @@ export async function crearVista3D(cont, salon) {
       camera.position.lerpVectors(viaje.dPos, viaje.aPos, e); mira.lerpVectors(viaje.dMira, viaje.aMira, e); camera.lookAt(mira);
       if (viaje.t >= 1) { const f = viaje.fin; viaje = null; modo = "quieto"; f?.(); }
     } else if (modo === "libre") {
-      controles.update(); mira.copy(controles.target);
+      controles.update();
+      // Lejos, el salón se va centrando solo (se mueven cámara y punto de mira juntos, sin girar)
+      const lejos = camera.position.distanceTo(controles.target);
+      if (lejos > 75) {
+        corrimiento.copy(controles.target).multiplyScalar(-Math.min(1, (lejos - 75) / 60) * (1 - Math.exp(-dt * 4)));
+        corrimiento.y = 0; controles.target.add(corrimiento); camera.position.add(corrimiento);
+      }
+      mira.copy(controles.target);
     }
     escalarCarteles();
+    // La niebla empieza siempre detrás del salón: alejando el zoom se sigue viendo todo
+    const dCam = camera.position.distanceTo(mira);
+    scene.fog.near = dCam + 25; scene.fog.far = dCam + 260;
+    cieloGrupo.position.copy(camera.position);
     renderer.render(scene, camera);
 
     // Calidad automática: si van menos de ~45 cuadros por segundo, baja la resolución
