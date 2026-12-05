@@ -171,9 +171,9 @@ export async function crearVista3D(cont, salon) {
       g.fillStyle = g.createPattern(pc, "repeat");
       g.fillRect(Zm.x1, Zm.y1, pa.x1 - Zm.x1, Zm.y2 - Zm.y1); g.fillRect(pa.x2, Zm.y1, Zm.x2 - pa.x2, Zm.y2 - Zm.y1);
     }
-    // Sombras suaves pintadas en el piso (no cuestan nada al moverse): debajo de cada mesa con sus sillas
+    // Sombras suaves pintadas en el piso (no cuestan nada al moverse): debajo de cada mesa
     for (const m of salon.mesas) {
-      const sg = g.createRadialGradient(m.x, m.y + 2, m.r * .6, m.x, m.y + 2, m.r * 1.75);
+      const sg = g.createRadialGradient(m.x, m.y + 2, m.r * .7, m.x, m.y + 2, m.r * 1.4);
       sg.addColorStop(0, "rgba(0,0,0,.55)"); sg.addColorStop(1, "rgba(0,0,0,0)");
       g.fillStyle = sg; g.fillRect(m.x - m.r * 1.8, m.y - m.r * 1.8, m.r * 3.6, m.r * 3.6);
     }
@@ -369,60 +369,48 @@ export async function crearVista3D(cont, salon) {
     salon.mesas.forEach((m, i) => { m4.makeTranslation(X(m.x), ALTO_MESA + .01, Z(m.y)); aros.setMatrixAt(i, m4); });
     scene.add(aros);
   }
-  // Sillas doradas alrededor de cada mesa: 8 por mesa, en diagonal para no chocar con las vecinas.
-  // Asiento y respaldo son dos InstancedMesh (2 dibujos para las 1.224 sillas).
-  {
-    const n = salon.mesas.length * 8, matSilla = mat(0x3e2f1c);
-    const geoAsiento = new THREE.BoxGeometry(.36, .06, .34); geoAsiento.translate(0, .45, 0);
-    const geoRespaldo = new THREE.BoxGeometry(.36, .42, .05); geoRespaldo.translate(0, .68, .17);
-    const asientos = new THREE.InstancedMesh(geoAsiento, matSilla, n), respaldos = new THREE.InstancedMesh(geoRespaldo, matSilla, n);
-    const m4 = new THREE.Matrix4(); let i = 0;
-    for (const m of salon.mesas) for (let k = 0; k < 8; k++, i++) {
-      const a = Math.PI / 8 + k * Math.PI / 4, d = rMesa + .24;
-      m4.makeRotationY(Math.PI / 2 - a).setPosition(X(m.x) + Math.cos(a) * d, 0, Z(m.y) + Math.sin(a) * d);
-      asientos.setMatrixAt(i, m4); respaldos.setMatrixAt(i, m4);
-    }
-    scene.add(asientos, respaldos);
-  }
   // Luz cálida que cae sobre el salón (le da volumen a mesas y sillas)
   { const sol = new THREE.DirectionalLight(0xffd9b8, .7); sol.position.set(-20, 40, 25); scene.add(sol); }
   const colorMesa = new THREE.Color(0x4a1d25), colorApagada = new THREE.Color(0x26100f);
   function pintarMesas(apagar) {
     for (let i = 0; i < salon.mesas.length; i++) mesas.setColorAt(i, apagar ? colorApagada : colorMesa);
     mesas.instanceColor.needsUpdate = true;
-    numeros.material.opacity = apagar ? .55 : .9;
+    numeros.material.uniforms.uOpac.value = apagar ? .55 : .9;
     aros.material.opacity = apagar ? .22 : .55;
   }
 
-  // Números de TODAS las mesas en una sola textura, apoyada sobre las mesas
+  // Números de TODAS las mesas: una sola "hoja" con los 153 números y un cuadradito por mesa.
+  // Los cuadraditos giran en la placa de video según desde dónde mira la cámara: siempre se leen derechos
+  // y girar el mapa no cuesta nada (no se redibuja ni se vuelve a subir ninguna imagen).
   const numeros = (() => {
-    const xs = salon.mesas.map(m => m.x), ys = salon.mesas.map(m => m.y), mg = 30;
-    const x0 = Math.min(...xs) - mg, x1 = Math.max(...xs) + mg, y0 = Math.min(...ys) - mg, y1 = Math.max(...ys) + mg;
-    const k = Math.min(2048 / (x1 - x0), 2048 / (y1 - y0), 2.4);
-    const [c, g] = lienzo(Math.round((x1 - x0) * k), Math.round((y1 - y0) * k));
-    // giro = 0, 1, 2 o 3 cuartos de vuelta: los números se dibujan derechos para quien mira desde ese lado
-    const dibujar = giro => {
-      g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, c.width, c.height);
-      g.textAlign = "center"; g.textBaseline = "middle"; g.font = `italic 900 ${Math.round(19 * k)}px Saira, Arial Black, sans-serif`;
-      g.lineWidth = 3 * k; g.strokeStyle = "rgba(120,0,20,.85)"; g.fillStyle = "#fff"; g.lineJoin = "round";
-      for (const m of salon.mesas) {
-        g.setTransform(1, 0, 0, 1, (m.x - x0) * k, (m.y - y0) * k); g.rotate(-giro * Math.PI / 2);
-        g.strokeText(String(m.numero), 0, k); g.fillText(String(m.numero), 0, k);
-      }
-    };
-    dibujar(0);
-    const tex = textura(c);
-    const plano = new THREE.Mesh(new THREE.PlaneGeometry((x1 - x0) * S, (y1 - y0) * S),
-      new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, opacity: .9 }));
-    // Se llama en cada cuadro con el ángulo de la cámara; solo redibuja cuando cambia de lado (con margen, sin parpadeo)
-    let giroActual = 0;
-    plano.userData.orientar = angulo => {
-      const cuarto = angulo / (Math.PI / 2), dif = Math.abs(((cuarto - giroActual) % 4 + 6) % 4 - 2);
-      if (dif < .62) return;   // todavía cerca del lado actual (margen para que no parpadee)
-      giroActual = ((Math.round(cuarto) % 4) + 4) % 4; dibujar(giroActual); tex.needsUpdate = true;
-    };
-    plano.rotation.x = -Math.PI / 2; plano.position.set(X((x0 + x1) / 2), ALTO_MESA + .015, Z((y0 + y1) / 2));
-    scene.add(plano); return plano;
+    const n = salon.mesas.length, COL = 8, FIL = Math.ceil(n / COL), CW = 128, CH = 72;
+    const [c, g] = lienzo(COL * CW, FIL * CH);
+    g.textAlign = "center"; g.textBaseline = "middle"; g.font = "italic 900 50px Saira, Arial Black, sans-serif";
+    g.lineWidth = 8; g.strokeStyle = "rgba(120,0,20,.85)"; g.fillStyle = "#fff"; g.lineJoin = "round";
+    const celda = new Float32Array(n);
+    salon.mesas.forEach((m, i) => {
+      const cx = (i % COL) * CW + CW / 2, cy = Math.floor(i / COL) * CH + CH / 2 + 3;
+      g.strokeText(String(m.numero), cx, cy); g.fillText(String(m.numero), cx, cy); celda[i] = i;
+    });
+    const geo = new THREE.PlaneGeometry(40 * S, 40 * S * CH / CW);
+    geo.setAttribute("celda", new THREE.InstancedBufferAttribute(celda, 1));
+    const material = new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false,
+      uniforms: { uMapa: { value: textura(c) }, uGiro: { value: 0 }, uOpac: { value: .9 }, uGrilla: { value: new THREE.Vector2(COL, FIL) } },
+      vertexShader: `attribute float celda; uniform float uGiro; uniform vec2 uGrilla; varying vec2 vUv;
+        void main(){
+          float co = cos(uGiro), si = sin(uGiro);
+          vec2 p = vec2(co * position.x - si * position.y, si * position.x + co * position.y);
+          vec2 cel = vec2(mod(celda, uGrilla.x), floor(celda / uGrilla.x));
+          vUv = vec2((cel.x + uv.x) / uGrilla.x, (uGrilla.y - 1. - cel.y + uv.y) / uGrilla.y);
+          gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(p.x, 0., -p.y, 1.); }`,
+      fragmentShader: `uniform sampler2D uMapa; uniform float uOpac; varying vec2 vUv;
+        void main(){ vec4 t = texture2D(uMapa, vUv); if (t.a < .02) discard; gl_FragColor = vec4(t.rgb, t.a * uOpac); }`,
+    });
+    const im = new THREE.InstancedMesh(geo, material, n), m4 = new THREE.Matrix4();
+    salon.mesas.forEach((m, i) => im.setMatrixAt(i, m4.makeTranslation(X(m.x), ALTO_MESA + .015, Z(m.y))));
+    im.frustumCulled = false; scene.add(im);
+    return im;
   })();
 
   await ceder();
@@ -699,57 +687,8 @@ export async function crearVista3D(cont, salon) {
     scene.add(plano); return m;
   })();
 
-  await ceder();
-  // ---------- CENTROS DE MESA con lucecita (153 puntos, un solo objeto) ----------
-  const velas = (() => {
-    const n = salon.mesas.length, pos = new Float32Array(n * 3), fase = new Float32Array(n);
-    salon.mesas.forEach((m, i) => { pos.set([X(m.x), ALTO_MESA + .32, Z(m.y)], i * 3); fase[i] = Math.random() * 6.28; });
-    const base = new THREE.InstancedMesh(new THREE.CylinderGeometry(.07, .11, .3, 8), new THREE.MeshBasicMaterial({ color: 0xffc9a0 }), n);
-    const m4 = new THREE.Matrix4();
-    salon.mesas.forEach((m, i) => { m4.makeTranslation(X(m.x), ALTO_MESA + .15, Z(m.y)); base.setMatrixAt(i, m4); });
-    scene.add(base);
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute("position", new THREE.BufferAttribute(pos, 3)); geo.setAttribute("fase", new THREE.BufferAttribute(fase, 1));
-    const mat = new THREE.ShaderMaterial({
-      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-      uniforms: { uT: { value: 0 }, uMapa: { value: brillo }, uPR: { value: pr }, uFuerza: { value: 1 } },
-      vertexShader: `attribute float fase; uniform float uT, uPR; varying float vA;
-        void main(){ vec4 mv = modelViewMatrix * vec4(position, 1.); gl_Position = projectionMatrix * mv;
-          vA = .7 + .3 * sin(uT * 7. + fase) * sin(uT * 3.1 + fase * 2.);
-          gl_PointSize = 70. * uPR / -mv.z; }`,
-      fragmentShader: `uniform sampler2D uMapa; uniform float uFuerza; varying float vA;
-        void main(){ vec4 t = texture2D(uMapa, gl_PointCoord); gl_FragColor = vec4(t.rgb * vec3(1., .78, .55), 1.) * t.a * vA * uFuerza * .9; }`,
-    });
-    const p = new THREE.Points(geo, mat); p.frustumCulled = false; scene.add(p);
-    return mat;
-  })();
 
   await ceder();
-  // ---------- PAPELITOS cuando se llega a la mesa ----------
-  const papelitos = (() => {
-    const n = 240, vel3 = new Float32Array(n * 3), col = new Float32Array(n * 3), pos = new Float32Array(n * 3);
-    const tonos = [[1, .14, .25], [1, 1, 1], [.95, .75, .3], [1, .55, .62]];
-    for (let i = 0; i < n; i++) {
-      const a = Math.random() * 6.283, v = 2 + Math.random() * 5;
-      vel3.set([Math.cos(a) * v * .6, 6 + Math.random() * 7, Math.sin(a) * v * .6], i * 3);
-      col.set(tonos[i % 4], i * 3);
-    }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute("position", new THREE.BufferAttribute(pos, 3)); geo.setAttribute("vel", new THREE.BufferAttribute(vel3, 3)); geo.setAttribute("color", new THREE.BufferAttribute(col, 3));
-    const mat = new THREE.ShaderMaterial({
-      transparent: true, depthWrite: false,
-      uniforms: { uEdad: { value: 99 }, uOrigen: { value: new THREE.Vector3() }, uPR: { value: pr } },
-      vertexShader: `attribute vec3 vel; attribute vec3 color; uniform float uEdad, uPR; uniform vec3 uOrigen; varying vec3 vC; varying float vA;
-        void main(){ float t = uEdad; vec3 p = uOrigen + vel * t + vec3(0., -9.8, 0.) * t * t * .5;
-          p.y = max(p.y, .05); vC = color; vA = 1. - smoothstep(2.2, 3.4, t);
-          vec4 mv = modelViewMatrix * vec4(p, 1.); gl_Position = projectionMatrix * mv; gl_PointSize = 46. * uPR / -mv.z; }`,
-      fragmentShader: `varying vec3 vC; varying float vA; void main(){ if (vA <= 0.) discard; gl_FragColor = vec4(vC, vA); }`,
-    });
-    const p = new THREE.Points(geo, mat); p.frustumCulled = false; p.visible = false; scene.add(p);
-    return { mat, p, lanzar(o) { mat.uniforms.uOrigen.value.copy(o).setY(2.2); mat.uniforms.uEdad.value = 0; p.visible = true; },
-      animar(dt) { if (!p.visible) return; mat.uniforms.uEdad.value += dt; if (mat.uniforms.uEdad.value > 3.5) p.visible = false; } };
-  })();
-
   await ceder();
   // ---------- BOLA DE BOLICHE sobre la pista ----------
   const bola = new THREE.Mesh(new THREE.IcosahedronGeometry(.9, 1), new THREE.MeshLambertMaterial({ color: 0xd9d4dc, emissive: 0x3a0a12, flatShading: true }));
@@ -788,10 +727,12 @@ export async function crearVista3D(cont, salon) {
   // ---------- CÁMARA y CONTROLES ----------
   const controles = new OrbitControls(camera, renderer.domElement);
   controles.enableDamping = true; controles.dampingFactor = .08;
-  controles.maxPolarAngle = 1.42; controles.minDistance = 13; controles.maxDistance = 160;   // alcanza para ver todo el salón aun en celulares angostos
+  controles.maxPolarAngle = 1.2;   // no deja bajar la cámara al ras del piso (ahí uno se pierde)
+  controles.minDistance = 13; controles.maxDistance = 160;   // alcanza para ver todo el salón aun en celulares angostos
   controles.enabled = false;
   controles.rotateSpeed = .75; controles.zoomSpeed = 1.1; controles.panSpeed = .9;
   controles.screenSpacePanning = false;   // mover = deslizarse sobre el piso, como un mapa
+  controles.zoomToCursor = true;          // el pellizco (y la ruedita) acerca hacia donde están los dedos
   // Que no se pueda llevar la vista fuera del salón
   controles.addEventListener("change", () => {
     const tg = controles.target, mx = anchoSalon / 2 + 6, mz = largoSalon / 2 + 8;
@@ -815,11 +756,39 @@ export async function crearVista3D(cont, salon) {
   // Safari (iPhone) agranda toda la página al pellizcar: en pantalla completa el pellizco es solo para el mapa
   for (const ev of ["gesturestart", "gesturechange"]) cont.addEventListener(ev, e => { if (pantallaCompleta) e.preventDefault(); });
 
-  // Toques: uno solo (sin arrastrar) y doble toque
+  // Toques: uno solo (sin arrastrar), doble toque y giro con dos dedos
   let alTocar = null, toque = null, ultimoToque = 0;
   const rayo = new THREE.Raycaster(), pisoPlano = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), ndc = new THREE.Vector2();
-  renderer.domElement.addEventListener("pointerdown", e => { toque = { x: e.clientX, y: e.clientY, t: performance.now(), n: 0 }; });
+  const dedos = new Map();   // dedos apoyados ahora: id -> {x, y}
+  let anguloDedos = null;
+  const angulo2 = () => { const [a, b] = [...dedos.values()]; return Math.atan2(b.y - a.y, b.x - a.x); };
+  // "capture": se entera antes que OrbitControls, así el mapa responde al instante
+  renderer.domElement.addEventListener("pointerdown", e => {
+    dedos.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    // Si el mapa se estaba moviendo solo y la persona lo toca en pantalla completa, el control pasa a su dedo YA
+    const corto = pantallaCompleta && modo !== "libre";
+    if (corto && modo === "recorrido") saltarAlFinal();   // termina el recorrido y vuela rápido a la mesa
+    else if (corto) tomarControl();
+    if (dedos.size === 1) toque = corto ? null : { x: e.clientX, y: e.clientY, t: performance.now() };   // el toque que frena no cuenta como toque
+    else { toque = null; ultimoToque = 0; anguloDedos = angulo2(); }   // con dos dedos no hay "toque"
+  }, { capture: true });
+  renderer.domElement.addEventListener("pointermove", e => {
+    if (!dedos.has(e.pointerId)) return;
+    dedos.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    // Girar con dos dedos (como en los mapas del celular): rota la vista alrededor del punto mirado
+    if (dedos.size === 2 && pantallaCompleta && modo === "libre" && anguloDedos !== null) {
+      const a = angulo2(); let d = a - anguloDedos; anguloDedos = a;
+      d = Math.atan2(Math.sin(d), Math.cos(d));
+      if (Math.abs(d) > .002) {
+        const tg = controles.target;
+        camera.position.sub(tg).applyAxisAngle(EJE_Y, -d).add(tg);
+      }
+    }
+  }, { passive: true });
+  const soltar = e => { dedos.delete(e.pointerId); if (dedos.size < 2) anguloDedos = null; };
+  renderer.domElement.addEventListener("pointercancel", e => { soltar(e); toque = null; });
   renderer.domElement.addEventListener("pointerup", e => {
+    soltar(e);
     if (!toque || Math.hypot(e.clientX - toque.x, e.clientY - toque.y) > 10 || performance.now() - toque.t > 350) { toque = null; return; }
     toque = null;
     if (modo === "recorrido") { saltarAlFinal(); return; }
@@ -861,6 +830,13 @@ export async function crearVista3D(cont, salon) {
     viaje = { dPos: camera.position.clone(), dMira: mira.clone(), aPos: p.pos, aMira: p.mira, t: 0, dur, fin };
     modo = "viaje";
   }
+  const EJE_Y = new THREE.Vector3(0, 1, 0);
+  // Corta cualquier animación de cámara y deja el mapa en manos del dedo, desde donde está ahora
+  function tomarControl() {
+    viaje = null;
+    if (ruta) matCinta.uniforms.uRevelado.value = ruta.largo + 1;
+    liberar();
+  }
   function liberar() { modo = "libre"; controles.target.copy(mira); controles.enabled = pantallaCompleta; controles.update(); alTerminar?.(); }
 
   const INTRO = 12;   // metros de "toma de presentación" antes de entrar al túnel
@@ -872,7 +848,7 @@ export async function crearVista3D(cont, salon) {
   }
 
   function arrancarRecorrido() {
-    if (!ruta) { papelitos.lanzar(centroMesa); viajarA(poseFinal(), 1.6, liberar); return; }
+    if (!ruta) { viajarA(poseFinal(), 1.6, liberar); return; }
     u = -INTRO; vel = ruta.largo / THREE.MathUtils.clamp(ruta.largo / 7, 6, 11);
     matCinta.uniforms.uRevelado.value = 0;
     poseDelRecorrido(u, camera.position, mira); camera.lookAt(mira);
@@ -882,8 +858,7 @@ export async function crearVista3D(cont, salon) {
     if (modo !== "recorrido") return;
     u = ruta.largo; matCinta.uniforms.uRevelado.value = ruta.largo + 1;
     ruta.puntoEn(u, caminante.position);
-    papelitos.lanzar(centroMesa);
-    viajarA(poseFinal(), 1, liberar);
+    viajarA(poseFinal(), .7, liberar);
   }
 
   // ---------- CUADRO A CUADRO ----------
@@ -943,8 +918,7 @@ export async function crearVista3D(cont, salon) {
     const dt = Math.min(.05, reloj.getDelta()); t += dt;
     tunel.animar(t);
     bola.rotation.y = t * .5; brillitos.uniforms.uT.value = t; brillitos.uniforms.uPR.value = pr;
-    lucesPista.uniforms.uT.value = t; guirnaldas.uniforms.uT.value = t; guirnaldas.uniforms.uPR.value = pr; guirnaldas.uniforms.uAlto.value = renderer.domElement.height / pr; velas.uniforms.uT.value = t; velas.uniforms.uPR.value = pr;
-    papelitos.mat.uniforms.uPR.value = pr; papelitos.animar(dt);
+    lucesPista.uniforms.uT.value = t; guirnaldas.uniforms.uT.value = t; guirnaldas.uniforms.uPR.value = pr; guirnaldas.uniforms.uAlto.value = renderer.domElement.height / pr;
     lamparitas.opacity = Math.sin(t * 6) > -.2 ? 1 : .35;   // las lamparitas titilan
     matCinta.uniforms.uTiempo.value = t;
     for (const h of haces) { h.g.rotation.z = Math.sin(t * .5 + h.fase) * .35; h.g.rotation.x = .25 + Math.sin(t * .37 + h.fase) * .15; }
@@ -963,7 +937,7 @@ export async function crearVista3D(cont, salon) {
       poseDelRecorrido(u, pDeseada, mDeseada);
       const s = 1 - Math.exp(-dt * 3.2);
       camera.position.lerp(pDeseada, s); mira.lerp(mDeseada, s); camera.lookAt(mira);
-      if (u >= ruta.largo) { papelitos.lanzar(centroMesa); viajarA(poseFinal(), 2.4, liberar); }
+      if (u >= ruta.largo) viajarA(poseFinal(), 2.4, liberar);
     } else if (modo === "viaje") {
       viaje.t += dt / viaje.dur; const e = suave(Math.min(1, viaje.t));
       camera.position.lerpVectors(viaje.dPos, viaje.aPos, e); mira.lerpVectors(viaje.dMira, viaje.aMira, e); camera.lookAt(mira);
@@ -983,7 +957,7 @@ export async function crearVista3D(cont, salon) {
     const dCam = camera.position.distanceTo(mira);
     scene.fog.near = dCam + 25; scene.fog.far = dCam + 260;
     cieloGrupo.position.copy(camera.position);
-    numeros.userData.orientar(Math.atan2(camera.position.x - mira.x, camera.position.z - mira.z));
+    numeros.material.uniforms.uGiro.value = Math.atan2(camera.position.x - mira.x, camera.position.z - mira.z);   // números siempre derechos
     renderer.render(scene, camera);
 
     // Calidad automática: si van menos de ~45 cuadros por segundo, baja la resolución
