@@ -23,8 +23,20 @@ function actualizarPausa() {
   if (escribiendo()) reloj = setTimeout(actualizarPausa, 1600);
   else if (pendiente && vista && cuanto >= .35) arrancar();
 }
+// El 3D se arma cuando la persona baja hacia el mapa (o la portada ya no se ve).
+// Así nunca compite con el video, las chispas ni la animación del número.
+let cerca = false, portadaVisible = true;
+const avisosCerca = [];
+new IntersectionObserver(([e]) => { cerca = e.isIntersecting; if (cerca) avisosCerca.splice(0).forEach(f => f()); }, { rootMargin: "0px 0px 10% 0px" }).observe(vistaCont);
+new IntersectionObserver(([e]) => { portadaVisible = e.isIntersecting; if (!portadaVisible) avisosCerca.splice(0).forEach(f => f()); }).observe(document.querySelector(".hero"));
+const esperarCerca = () => vista || cerca || !portadaVisible ? Promise.resolve() : new Promise(ok => avisosCerca.push(ok));
+
 // Espera a que no se esté tipeando y a que termine la animación del número de mesa
-const animandoNumero = () => !!document.querySelector("#results .num.rueda");
+let vistoGirando = 0;
+const animandoNumero = () => {
+  if (document.querySelector("#results .num.rueda")) vistoGirando = performance.now();
+  return performance.now() - vistoGirando < 1000;   // y un segundo más, para el destello final
+};
 function esperarCalma() {
   return new Promise(ok => {
     (function chequear() {
@@ -46,6 +58,20 @@ function tieneWebGL2() {
 function preparar() {
   if (preparado) return preparado;
   preparado = (async () => {
+    // Mientras se arma el salón, la portada se queda quieta (video y chispas en pausa)
+    // para que ninguna animación se vea trabada. Después vuelve a moverse.
+    const video = document.getElementById("fondo"), andaba = video && !video.paused;
+    window.mapaArmando = true; if (andaba) video.pause();
+    try { await armar(); } finally {
+      window.mapaArmando = false;
+      if (andaba && portadaVisible) { const p = video.play(); if (p && p.catch) p.catch(() => {}); }
+    }
+  })();
+  preparado.catch(() => { preparado = null; });
+  return preparado;
+}
+async function armar() {
+  {
     logica = await import("./logica.js");
     salon = await logica.cargarSalon();
     await ceder();
@@ -55,10 +81,9 @@ function preparar() {
     }
     if (!vista) { vista = (await import("./vista2d.js")).crearVista2D(vistaCont, salon); seccion.classList.add("plano2d"); }
     vista.alTerminar(() => seccion.classList.add("libre"));
+    vista.alTocar(() => abrirPantalla());   // tocar el mapa dentro de la página lo abre en grande
     actualizarPausa();
-  })();
-  preparado.catch(() => { preparado = null; });
-  return preparado;
+  }
 }
 // Mientras la persona escribe: solo DESCARGA los archivos en segundo plano
 // ("prefetch": baja prioridad, sin procesarlos), así el teclado no se traba.
@@ -78,6 +103,8 @@ window.mostrarMapa = async (familia) => {
   seccion.classList.remove("libre");
   vistaCont.classList.add("cargando");
   $("mapa-pasos").innerHTML = "";
+  await esperarCerca();
+  if (yo !== pedido) return;
   try { await preparar(); } catch (e) {
     aviso.textContent = "No pudimos cargar el mapa. Revisá la conexión y volvé a buscar.";
     vistaCont.classList.remove("cargando"); return;
@@ -105,7 +132,7 @@ window.mostrarMapa = async (familia) => {
   actualizarPausa();
 };
 
-window.ocultarMapa = () => { pedido++; seccion.hidden = true; pendiente = false; vista?.setVisible(false); };
+window.ocultarMapa = () => { cerrarPantalla(false); pedido++; seccion.hidden = true; pendiente = false; vista?.setVisible(false); };
 
 function arrancar() { pendiente = false; seccion.classList.remove("libre"); vista.arrancar(); }
 
@@ -115,6 +142,32 @@ new IntersectionObserver(([e]) => {
   visible = e.isIntersecting; cuanto = e.intersectionRatio;
   actualizarPausa();
 }, { threshold: [0, .35, .7] }).observe(vistaCont);
+
+// Botones sobre el mapa
+$("mapa-mas").addEventListener("click", () => vista?.zoom(.62));
+$("mapa-menos").addEventListener("click", () => vista?.zoom(1.6));
+$("mapa-mesa").addEventListener("click", () => { pendiente = false; vista?.miMesa(); });
+$("mapa-izq").addEventListener("click", () => vista?.girar(-45));
+$("mapa-der").addEventListener("click", () => vista?.girar(45));
+
+// Pantalla completa: el mapa ocupa todo y se maneja como un mapa del celular.
+// El botón "atrás" del celular también la cierra.
+function abrirPantalla() {
+  if (vistaCont.classList.contains("pantalla")) return;
+  vistaCont.classList.add("pantalla"); document.documentElement.classList.add("mapa-abierto");
+  vista?.modoManejo(true); history.pushState({ mapa: 1 }, "");
+}
+function cerrarPantalla(desdeAtras) {
+  if (!vistaCont.classList.contains("pantalla")) return;
+  vistaCont.classList.remove("pantalla"); document.documentElement.classList.remove("mapa-abierto");
+  vista?.modoManejo(false);
+  if (!desdeAtras && history.state?.mapa) history.back();
+  vistaCont.scrollIntoView({ block: "center" });
+}
+$("mapa-full").addEventListener("click", () => { pendiente = false; abrirPantalla(); });
+$("mapa-cerrar").addEventListener("click", () => cerrarPantalla(false));
+addEventListener("popstate", () => cerrarPantalla(true));
+addEventListener("keydown", e => { if (e.key === "Escape") cerrarPantalla(false); });
 
 $("mapa-repetir").addEventListener("click", () => vista && arrancar());
 $("mapa-arriba").addEventListener("click", () => { pendiente = false; vista?.vistaArriba(); });

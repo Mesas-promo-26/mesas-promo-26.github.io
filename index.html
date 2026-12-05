@@ -183,7 +183,6 @@ footer { text-align: center; color: var(--dim); font-size: 13px; padding-bottom:
 
 /* ===== Animaciones ===== */
 #chispas { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; pointer-events: none; }
-#festejo { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 40; pointer-events: none; }
 .anim .logo { animation: neonOn 1.5s ease-out both; }
 @keyframes neonOn { 0% { opacity: 0; transform: translateY(-14px) scale(.94); filter: brightness(.3) drop-shadow(0 0 0 rgba(255,36,64,0)); }
   35% { opacity: 1; filter: brightness(1.6) drop-shadow(0 0 40px rgba(255,36,64,.9)); }
@@ -253,6 +252,28 @@ h1 { background: linear-gradient(105deg, transparent 38%, rgba(255,255,255,.95) 
   background: rgba(5,2,3,.72); border: 1px solid rgba(255,70,92,.35); pointer-events: none; opacity: .95; transition: opacity .4s; }
 .mapa.libre .mapa-ayuda { animation: ayudaSale .6s 4s ease-out forwards; }
 @keyframes ayudaSale { to { opacity: 0; } }
+/* Botones sobre el mapa (grandes, fáciles de tocar con el pulgar) */
+.mapa-ctrl { position: absolute; right: 10px; top: 10px; display: grid; gap: 8px; z-index: 2; }
+.mapa-ctrl button, .mapa-cerrar { width: 46px; height: 46px; display: grid; place-items: center; border-radius: 14px; color: #fff; touch-action: manipulation;
+  background: rgba(10,3,5,.78); border: 1px solid rgba(255,70,92,.5); box-shadow: 0 0 14px rgba(255,36,64,.25); -webkit-tap-highlight-color: transparent; }
+.mapa-ctrl button:active, .mapa-cerrar:active { transform: scale(.94); background: rgba(255,36,64,.35); }
+#mapa-mas { margin-top: 6px; }
+.mapa-cerrar { position: absolute; left: 10px; top: 10px; width: auto; padding: 0 16px; font-weight: 800; font-size: 15px; display: none; z-index: 2; }
+.plano2d .mapa-ctrl, .mapa-vista.cargando .mapa-ctrl { display: none; }
+/* Pantalla completa */
+.mapa-vista.pantalla { position: fixed; inset: 0; z-index: 60; height: 100%; min-height: 0; margin: 0; border-radius: 0; border: 0;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+.mapa-vista.pantalla #mapa-full, .mapa-ctrl .solo-full { display: none; }
+.mapa-vista.pantalla .mapa-ctrl .solo-full { display: grid; }
+#mapa-izq { margin-top: 6px; }
+.mapa-vista.pantalla .mapa-cerrar { display: grid; top: calc(10px + env(safe-area-inset-top)); left: calc(10px + env(safe-area-inset-left)); }
+.mapa-vista.pantalla .mapa-ctrl { top: calc(10px + env(safe-area-inset-top)); right: calc(10px + env(safe-area-inset-right)); }
+.mapa-vista.pantalla .mapa-ayuda { bottom: calc(14px + env(safe-area-inset-bottom)); }
+html.mapa-abierto, html.mapa-abierto body { overflow: hidden; overscroll-behavior: none; }
+.mapa-ayuda .full-txt, .mapa-vista.pantalla .mapa-ayuda .libre-txt, .mapa-vista.pantalla .mapa-ayuda .anim-txt { display: none; }
+.mapa-vista.pantalla .mapa-ayuda .full-txt { display: inline; }
+.mapa-vista.pantalla .mapa-ayuda { animation: none; opacity: .95; }
+.mapa-botones button { touch-action: manipulation; }
 .mapa:not(.libre) .mapa-ayuda .libre-txt, .mapa.libre .mapa-ayuda .anim-txt, .plano2d .mapa-ayuda { display: none; }
 .mapa-botones { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .mapa-botones button { min-height: 48px; padding: 8px 10px; border-radius: 14px; font-weight: 800; font-size: 13.5px; line-height: 1.15; color: #fff;
@@ -304,7 +325,6 @@ h1 { background: linear-gradient(105deg, transparent 38%, rgba(255,255,255,.95) 
 <body>
 
 
-<canvas id="festejo" aria-hidden="true"></canvas>
 <header class="hero anim">
   <canvas id="chispas" aria-hidden="true"></canvas>
   <img class="poster" src="fondo.jpg" alt="">
@@ -337,7 +357,16 @@ h1 { background: linear-gradient(105deg, transparent 38%, rgba(255,255,255,.95) 
       <span class="cupo" id="mapa-num"></span>
     </div>
     <div class="mapa-vista cargando" id="mapa-vista">
-      <p class="mapa-ayuda" aria-hidden="true"><span class="anim-txt">Tocá el mapa para saltar al final</span><span class="libre-txt">Deslizá de costado para girar · pellizcá para acercar</span></p>
+      <p class="mapa-ayuda" aria-hidden="true"><span class="anim-txt">Tocá el mapa para saltar al final</span><span class="libre-txt">Tocá el mapa para explorarlo</span><span class="full-txt">Arrastrá para moverte · pellizcá o doble toque para acercar</span></p>
+      <div class="mapa-ctrl" role="group" aria-label="Controles del mapa">
+        <button type="button" id="mapa-full" aria-label="Ver el mapa en pantalla completa"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+        <button type="button" id="mapa-mas" aria-label="Acercar"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+        <button type="button" id="mapa-menos" aria-label="Alejar"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14"/></svg></button>
+        <button type="button" id="mapa-izq" class="solo-full" aria-label="Girar a la izquierda"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4h4"/></svg></button>
+        <button type="button" id="mapa-der" class="solo-full" aria-label="Girar a la derecha"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.4-5.7"/><path d="M20 4v4h-4"/></svg></button>
+        <button type="button" id="mapa-mesa" aria-label="Volver a mi mesa"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.2" fill="currentColor"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button>
+      </div>
+      <button type="button" class="mapa-cerrar" id="mapa-cerrar">Cerrar</button>
     </div>
     <p class="mapa-aviso" id="mapa-aviso" role="status"></p>
     <div class="mapa-botones">
@@ -470,37 +499,9 @@ function revelar() {
       const total = 900 + (cintas.length - 1) * 260 + i * 150;
       setTimeout(() => {
         num.classList.remove("rueda"); num.innerHTML = final; tab.classList.add("listo");
-        const r = tab.getBoundingClientRect(); festejo(r.left + r.width / 2, r.top + r.height / 2);
       }, total + 60);
     }));
   });
-}
-
-// Lluvia de fichas y destellos
-const fx = $("festejo"), fctx = fx.getContext("2d"); let piezas = [], fxCorriendo = false;
-function festejo(x, y) {
-  if (!motion) return;
-  const dpr = Math.min(2, devicePixelRatio || 1);
-  if (fx.width !== innerWidth * dpr) { fx.width = innerWidth * dpr; fx.height = innerHeight * dpr; }
-  const cols = ["#ff2440", "#ffffff", "#f4c86a", "#ff8b9b", "#c3001b"];
-  for (let i = 0; i < 26; i++) {
-    const a = Math.random() * Math.PI * 2, v = 2.5 + Math.random() * 5;
-    piezas.push({ x: x * dpr, y: y * dpr, vx: Math.cos(a) * v * dpr, vy: (Math.sin(a) * v - 6) * dpr, r: (3 + Math.random() * 6) * dpr, c: cols[i % cols.length], vida: 1, giro: Math.random() * 6, ficha: Math.random() < .35 });
-  }
-  if (!fxCorriendo) { fxCorriendo = true; requestAnimationFrame(animarFx); }
-}
-function animarFx() {
-  const dpr = Math.min(2, devicePixelRatio || 1);
-  fctx.clearRect(0, 0, fx.width, fx.height);
-  piezas.forEach(p => {
-    p.vy += .32 * dpr; p.vx *= .985; p.x += p.vx; p.y += p.vy; p.vida -= .018; p.giro += .18;
-    fctx.globalAlpha = Math.max(0, p.vida);
-    if (p.ficha) { fctx.fillStyle = p.c; fctx.beginPath(); fctx.ellipse(p.x, p.y, p.r * 1.3, p.r * 1.3 * Math.abs(Math.cos(p.giro)), 0, 0, 7); fctx.fill();
-      fctx.strokeStyle = "rgba(255,255,255,.8)"; fctx.lineWidth = dpr; fctx.stroke(); }
-    else { fctx.fillStyle = p.c; fctx.save(); fctx.translate(p.x, p.y); fctx.rotate(p.giro); fctx.fillRect(-p.r / 2, -p.r / 4, p.r, p.r / 2); fctx.restore(); }
-  });
-  piezas = piezas.filter(p => p.vida > 0 && p.y < fx.height + 40);
-  if (piezas.length) requestAnimationFrame(animarFx); else { fctx.clearRect(0, 0, fx.width, fx.height); fxCorriendo = false; }
 }
 
 // La portada solo se anima mientras se ve (así el mapa 3D tiene todo el celular para él)
@@ -523,7 +524,7 @@ new IntersectionObserver(([e]) => {
   addEventListener("resize", medir);
   (function loop(t) {
     requestAnimationFrame(loop);
-    if (!heroVisible || document.visibilityState !== "visible" || document.activeElement === q || t - ult < 40) return;
+    if (window.mapaArmando || !heroVisible || document.visibilityState !== "visible" || document.activeElement === q || t - ult < 40) return;
     ult = t; ctx.clearRect(0, 0, W, H);
     for (let i = 0; i < ps.length; i++) {
       const p = ps[i]; p.y -= p.v; p.x += Math.sin(t / 1400 + p.fase) * .3;

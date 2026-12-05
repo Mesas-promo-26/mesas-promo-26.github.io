@@ -90,7 +90,7 @@ export function crearVista2D(cont, salon) {
     },
     arrancar, repetir: arrancar,
     vistaArriba() { avance = largo; dibujar(); }, vista3D() {},
-    alTerminar() {},
+    alTerminar() {}, zoom() {}, miMesa() { avance = largo; dibujar(); }, modoManejo() {}, alTocar() {}, girar() {},
     setVisible(v) { visible = v; if (v && ruta && avance < largo && !raf) { inicio = 0; raf = requestAnimationFrame(paso); } },
   };
 }

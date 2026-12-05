@@ -118,8 +118,7 @@ export async function crearVista3D(cont, salon) {
     g.strokeStyle = "rgba(255,36,64,.22)"; g.lineWidth = 1.2;
     for (let x = pi.x1; x <= pi.x2; x += tile) { g.beginPath(); g.moveTo(x, pi.y1); g.lineTo(x, pi.y2); g.stroke(); }
     for (let y = pi.y1; y <= pi.y2; y += tile) { g.beginPath(); g.moveTo(pi.x1, y); g.lineTo(pi.x2, y); g.stroke(); }
-    g.shadowColor = "#ff2440"; g.shadowBlur = 18; g.strokeStyle = "#ff2440"; g.lineWidth = 4;
-    g.strokeRect(pi.x1, pi.y1, pi.x2 - pi.x1, pi.y2 - pi.y1); g.shadowBlur = 0;
+    for (const [a, lw] of [[.12, 26], [.25, 14], [1, 4]]) { g.strokeStyle = `rgba(255,36,64,${a})`; g.lineWidth = lw; g.strokeRect(pi.x1, pi.y1, pi.x2 - pi.x1, pi.y2 - pi.y1); }
     // Pasillo central: alfombra roja con bordes dorados
     const gp = g.createLinearGradient(pa.x1, 0, pa.x2, 0);
     gp.addColorStop(0, "#4c0412"); gp.addColorStop(.5, "#7a0a1e"); gp.addColorStop(1, "#4c0412");
@@ -327,7 +326,7 @@ export async function crearVista3D(cont, salon) {
     centroMesa.set(0, 0, 0);
     for (const m of lista) {
       const malla = new THREE.Mesh(geoMesa, new THREE.MeshLambertMaterial({ color: 0x7a0016, emissive: ROJO }));
-      malla.scale.set(1.05, 1, 1.05); malla.position.set(X(m.x), ALTO_MESA / 2, Z(m.y));
+      malla.scale.set(1.05, 1.012, 1.05); malla.position.set(X(m.x), ALTO_MESA * 1.012 / 2, Z(m.y));   // apenas más alta: no se pisa con la mesa de abajo
       const h = halo(rMesa * 4.2, .6); h.position.set(X(m.x), ALTO_MESA + .1, Z(m.y));
       const aro = new THREE.Mesh(geoAro, matAroOn); aro.position.set(X(m.x), ALTO_MESA + .01, Z(m.y));
       scene.add(malla, h, aro); destacadas.push({ mesa: malla, halo: h, aro });
@@ -419,11 +418,12 @@ export async function crearVista3D(cont, salon) {
     const w = Math.ceil(g0.measureText(texto).width) + fs * 1.1, h = Math.round(fs * 1.55);
     const [c, g] = lienzo(w + 24, h + 24);
     g.translate(12, 12);
-    g.shadowColor = "rgba(255,36,64,.95)"; g.shadowBlur = 16;
+    g.beginPath(); if (g.roundRect) g.roundRect(2, 2, w - 4, h - 4, h / 2); else g.rect(2, 2, w - 4, h - 4);
+    // brillo de neón con trazos anchos y transparentes (mucho más rápido que una sombra difuminada)
+    g.strokeStyle = "rgba(255,36,64,.18)"; g.lineWidth = 20; g.stroke(); g.strokeStyle = "rgba(255,36,64,.35)"; g.lineWidth = 11; g.stroke();
     g.fillStyle = grande ? "rgba(255,36,64,.95)" : suelo ? "rgba(30,26,10,.82)" : "rgba(10,3,5,.82)";
-    g.strokeStyle = grande ? "#ffd0d6" : suelo ? "#c9a227" : "#ff2440"; g.lineWidth = 4;
-    g.beginPath(); if (g.roundRect) g.roundRect(2, 2, w - 4, h - 4, h / 2); else g.rect(2, 2, w - 4, h - 4); g.fill(); g.stroke();
-    g.shadowBlur = grande ? 0 : 10; g.fillStyle = "#fff"; g.textAlign = "center"; g.textBaseline = "middle";
+    g.strokeStyle = grande ? "#ffd0d6" : suelo ? "#c9a227" : "#ff2440"; g.lineWidth = 4; g.fill(); g.stroke();
+    g.fillStyle = "#fff"; g.textAlign = "center"; g.textBaseline = "middle";
     g.font = `italic 900 ${fs}px Saira, Arial Black, sans-serif`; g.fillText(texto, w / 2, h / 2 + 3);
     const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: textura(c), transparent: true, depthWrite: false, fog: false }));
     s.position.set(x, y, z); s.renderOrder = 5; scene.add(s);
@@ -436,11 +436,11 @@ export async function crearVista3D(cont, salon) {
   function escalarCarteles() {
     for (const c of carteles) {
       const d = camera.position.distanceTo(c.sprite.getWorldPosition(tmp));
-      const s = c.base * THREE.MathUtils.clamp(d / 32, .55, 2.1);
+      const s = c.base * THREE.MathUtils.clamp(d / 32, .35, 2.1);
       c.sprite.scale.set(s * c.aspecto, s, 1);
     }
     if (etiquetaPin) {
-      const d = camera.position.distanceTo(pin.position), s = etiquetaPin.base * THREE.MathUtils.clamp(d / 26, .7, 2.6);
+      const d = camera.position.distanceTo(pin.position), s = etiquetaPin.base * THREE.MathUtils.clamp(d / 26, .4, 2.6);
       etiquetaPin.sprite.scale.set(s * etiquetaPin.aspecto, s, 1);
     }
   }
@@ -450,14 +450,15 @@ export async function crearVista3D(cont, salon) {
     const gr = g.createLinearGradient(0, 0, 0, 430); gr.addColorStop(0, "#1a0308"); gr.addColorStop(1, "#050102");
     g.fillStyle = gr; g.fillRect(0, 0, 1024, 430);
     const logo = document.querySelector("img.logo");
-    g.shadowColor = "#ff2440"; g.shadowBlur = 30;
+    const rg = g.createRadialGradient(512, 175, 20, 512, 175, 420); rg.addColorStop(0, "rgba(255,36,64,.35)"); rg.addColorStop(1, "rgba(255,36,64,0)");
+    g.fillStyle = rg; g.fillRect(0, 0, 1024, 430);
     if (logo && logo.complete && logo.naturalWidth) {
       const w = 860, h = w * logo.naturalHeight / logo.naturalWidth;
       g.drawImage(logo, (1024 - w) / 2, 175 - h / 2, w, h);
     } else {
       g.font = "italic 900 170px Saira, Arial Black, sans-serif"; g.textAlign = "center"; g.fillStyle = "#fff"; g.fillText("INDU 26", 512, 240);
     }
-    g.font = "800 46px Archivo, Arial, sans-serif"; g.textAlign = "center"; g.fillStyle = "#ffd0d7"; g.shadowBlur = 18;
+    g.font = "800 46px Archivo, Arial, sans-serif"; g.textAlign = "center"; g.fillStyle = "#ffd0d7";
     g.fillText("P R O M O   2 0 2 6", 512, 380);
     return textura(c);
   }
@@ -490,9 +491,11 @@ export async function crearVista3D(cont, salon) {
     g.textAlign = "center"; g.textBaseline = "middle"; g.fillStyle = "#ffd0d7";
     g.font = "800 30px Archivo, Arial, sans-serif"; g.fillText("BIENVENIDOS A LA", W / 2, 128);
     const cr = g.createLinearGradient(0, 150, 0, 250); cr.addColorStop(0, "#ffffff"); cr.addColorStop(.5, "#9a99a6"); cr.addColorStop(.62, "#e4e1e8"); cr.addColorStop(1, "#ffe1e6");
-    g.shadowColor = "#ff2440"; g.shadowBlur = 18; g.fillStyle = cr; g.font = "italic 900 104px Saira, Arial Black, sans-serif"; g.fillText("INDU", W / 2, 200);
+    g.font = "italic 900 104px Saira, Arial Black, sans-serif"; g.lineJoin = "round";
+    g.strokeStyle = "rgba(255,36,64,.35)"; g.lineWidth = 16; g.strokeText("INDU", W / 2, 200); g.strokeStyle = "#ff2440"; g.lineWidth = 5; g.strokeText("INDU", W / 2, 200);
+    g.fillStyle = cr; g.fillText("INDU", W / 2, 200);
     g.fillStyle = "#ff2440"; g.font = "italic 900 58px Saira, Arial Black, sans-serif"; g.fillText("2026", W / 2, 278);
-    g.shadowBlur = 0; g.fillStyle = "#ffd0d7"; g.font = "800 20px Archivo, Arial, sans-serif"; g.fillText("PROMO · VEGAS NIGHT", W / 2, 322);
+    g.fillStyle = "#ffd0d7"; g.font = "800 20px Archivo, Arial, sans-serif"; g.fillText("PROMO · VEGAS NIGHT", W / 2, 322);
     // lamparitas del borde, en una capa aparte para hacerlas titilar
     const pts = [[W / 2, 24], [W - 24, H / 2], [W / 2, H - 24], [24, H / 2]];
     for (let lado = 0; lado < 4; lado++) {
@@ -628,10 +631,57 @@ export async function crearVista3D(cont, salon) {
   // ---------- CÁMARA y CONTROLES ----------
   const controles = new OrbitControls(camera, renderer.domElement);
   controles.enableDamping = true; controles.dampingFactor = .08;
-  controles.maxPolarAngle = 1.42; controles.minDistance = 5; controles.maxDistance = 170;
+  controles.maxPolarAngle = 1.42; controles.minDistance = 13; controles.maxDistance = 170;
   controles.enabled = false;
-  // Con un dedo de arriba a abajo la página sigue bajando; de costado gira; con dos dedos, zoom.
-  renderer.domElement.style.touchAction = "pan-y";
+  controles.rotateSpeed = .75; controles.zoomSpeed = 1.1; controles.panSpeed = .9;
+  controles.screenSpacePanning = false;   // mover = deslizarse sobre el piso, como un mapa
+  // Que no se pueda llevar la vista fuera del salón
+  controles.addEventListener("change", () => {
+    const tg = controles.target, mx = anchoSalon / 2 + 6, mz = largoSalon / 2 + 8;
+    tg.x = THREE.MathUtils.clamp(tg.x, -mx, mx); tg.z = THREE.MathUtils.clamp(tg.z, -mz - 10, mz); tg.y = 0;
+  });
+
+  // DOS MANERAS DE MANEJAR EL MAPA
+  // - Dentro de la página: el mapa es para MIRAR. El dedo baja la página normal; un toque abre la pantalla completa.
+  // - Pantalla completa: como cualquier mapa del celular. Un dedo arrastra, pellizco acerca,
+  //   doble toque acerca donde tocaste. Girar se hace con los botones (es lo que más confunde con gestos).
+  let pantallaCompleta = false;
+  function modoManejo(completa) {
+    pantallaCompleta = completa;
+    controles.touches = { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_PAN };
+    controles.mouseButtons = { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.ROTATE };
+    controles.enabled = completa && (modo === "libre");
+    renderer.domElement.style.touchAction = completa ? "none" : "manipulation";
+    renderer.domElement.style.cursor = completa ? "grab" : "pointer";
+  }
+  modoManejo(false);
+  // Safari (iPhone) agranda toda la página al pellizcar: en pantalla completa el pellizco es solo para el mapa
+  for (const ev of ["gesturestart", "gesturechange"]) cont.addEventListener(ev, e => { if (pantallaCompleta) e.preventDefault(); });
+
+  // Toques: uno solo (sin arrastrar) y doble toque
+  let alTocar = null, toque = null, ultimoToque = 0;
+  const rayo = new THREE.Raycaster(), pisoPlano = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), ndc = new THREE.Vector2();
+  renderer.domElement.addEventListener("pointerdown", e => { toque = { x: e.clientX, y: e.clientY, t: performance.now(), n: 0 }; });
+  renderer.domElement.addEventListener("pointerup", e => {
+    if (!toque || Math.hypot(e.clientX - toque.x, e.clientY - toque.y) > 10 || performance.now() - toque.t > 350) { toque = null; return; }
+    toque = null;
+    if (modo === "recorrido") { saltarAlFinal(); return; }
+    if (!pantallaCompleta) { alTocar?.(); return; }
+    const ahora = performance.now();
+    if (ahora - ultimoToque < 320) {   // doble toque: acerca justo donde tocaste
+      ultimoToque = 0;
+      const r = renderer.domElement.getBoundingClientRect();
+      ndc.set((e.clientX - r.left) / r.width * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+      rayo.setFromCamera(ndc, camera);
+      const punto = new THREE.Vector3();
+      if (rayo.ray.intersectPlane(pisoPlano, punto)) {
+        const dir = camera.position.clone().sub(controles.target), d = THREE.MathUtils.clamp(dir.length() * .55, controles.minDistance, controles.maxDistance);
+        viajarA({ pos: punto.clone().add(dir.setLength(d)), mira: punto }, .45, liberar);
+      }
+    } else ultimoToque = ahora;
+  });
+  // En la compu, la ruedita del mouse sigue bajando la página (salvo en pantalla completa o pellizcando el trackpad)
+  renderer.domElement.addEventListener("wheel", e => { if (!pantallaCompleta && !e.ctrlKey) e.stopImmediatePropagation(); }, { capture: true });
 
   const mira = new THREE.Vector3();          // hacia dónde mira la cámara ahora
   let modo = "espera", u = 0, vel = 7, viaje = null, alTerminar = null, tArranque = 0;
@@ -654,7 +704,7 @@ export async function crearVista3D(cont, salon) {
     viaje = { dPos: camera.position.clone(), dMira: mira.clone(), aPos: p.pos, aMira: p.mira, t: 0, dur, fin };
     modo = "viaje";
   }
-  function liberar() { modo = "libre"; controles.target.copy(mira); controles.enabled = true; controles.update(); alTerminar?.(); }
+  function liberar() { modo = "libre"; controles.target.copy(mira); controles.enabled = pantallaCompleta; controles.update(); alTerminar?.(); }
 
   const INTRO = 12;   // metros de "toma de presentación" antes de entrar al túnel
   function poseDelRecorrido(d, pos, objetivo) {
@@ -678,7 +728,6 @@ export async function crearVista3D(cont, salon) {
     papelitos.lanzar(centroMesa);
     viajarA(poseFinal(), 1, liberar);
   }
-  renderer.domElement.addEventListener("pointerdown", saltarAlFinal);
 
   // ---------- CUADRO A CUADRO ----------
   const reloj = new THREE.Clock(); let t = 0;
@@ -762,6 +811,23 @@ export async function crearVista3D(cont, salon) {
     vistaArriba() { if (ruta) matCinta.uniforms.uRevelado.value = ruta.largo + 1; caminante.visible = false; viajarA(poseArriba(), 1.3, liberar); },
     vista3D() { if (ruta) matCinta.uniforms.uRevelado.value = ruta.largo + 1; caminante.visible = false; viajarA(pose3D(), 1.3, liberar); },
     alTerminar(f) { alTerminar = f; },
+    // Botones + y −: acercan o alejan suave hacia donde se está mirando
+    zoom(f) {
+      if (modo === "recorrido") saltarAlFinal();
+      const tg = modo === "libre" ? controles.target.clone() : mira.clone();
+      const dir = camera.position.clone().sub(tg), d = THREE.MathUtils.clamp(dir.length() * f, controles.minDistance, controles.maxDistance);
+      viajarA({ pos: tg.clone().add(dir.setLength(d)), mira: tg }, .45, liberar);
+    },
+    miMesa() { if (modo === "recorrido") saltarAlFinal(); else viajarA(poseFinal(), 1, liberar); },
+    modoManejo,
+    alTocar(f) { alTocar = f; },
+    // Botones ⟲ ⟳: gira la vista alrededor de lo que se está mirando
+    girar(grados) {
+      if (modo === "recorrido") saltarAlFinal();
+      const tg = modo === "libre" ? controles.target.clone() : mira.clone();
+      const pos = camera.position.clone().sub(tg).applyAxisAngle(new THREE.Vector3(0, 1, 0), THREE.MathUtils.degToRad(grados)).add(tg);
+      viajarA({ pos, mira: tg }, .5, liberar);
+    },
     setVisible,
   };
 }
