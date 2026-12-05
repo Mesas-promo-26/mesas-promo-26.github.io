@@ -70,7 +70,7 @@ export async function crearVista3D(cont, salon) {
   scene.add(sol);
 
   const mat = c => new THREE.MeshLambertMaterial({ color: c });
-  const neon = new THREE.MeshBasicMaterial({ color: ROJO });
+  const neon = new THREE.MeshBasicMaterial({ color: ROJO }), neonBase = new THREE.Color(ROJO);
   const bordeMat = new THREE.LineBasicMaterial({ color: ROJO, transparent: true, opacity: .55 });
   const aditivo = (opts = {}) => new THREE.MeshBasicMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, ...opts });
 
@@ -133,17 +133,19 @@ export async function crearVista3D(cont, salon) {
     manchas(E.x1, E.y1, E.x2, E.y2, 60, 3, 10, ["rgba(44,66,28,.75)", "rgba(30,48,20,.7)"]);
     manchas(E.x1, E.y2 - 30, E.x2, E.y2, 30, 5, 16, ["rgba(38,58,24,.8)"]);
     // Piso del salón y alfombra de la zona de mesas
-    g.fillStyle = "#120709"; g.fillRect(P.x1, P.y1, P.x2 - P.x1, P.y2 - P.y1);
-    g.fillStyle = "#190a0e"; g.fillRect(Zm.x1, Zm.y1, Zm.x2 - Zm.x1, Zm.y2 - Zm.y1);
-    // Pista: baldosas de discoteca con borde de neón
-    const tile = 40;
-    for (let y = pi.y1, f = 0; y < pi.y2; y += tile, f++) for (let x = pi.x1, cc = 0; x < pi.x2; x += tile, cc++) {
-      g.fillStyle = (f + cc) % 2 ? "#1d0a10" : "#130609"; g.fillRect(x, y, Math.min(tile, pi.x2 - x), Math.min(tile, pi.y2 - y));
+    // Todo el piso del salón negro
+    g.fillStyle = "#050203"; g.fillRect(P.x1, P.y1, P.x2 - P.x1, P.y2 - P.y1);
+    // Pista: negra y brillante, con un marco de neón que "irradia" sobre el piso
+    g.fillStyle = "#020101"; g.fillRect(pi.x1, pi.y1, pi.x2 - pi.x1, pi.y2 - pi.y1);
+    for (const [a, lw] of [[.05, 90], [.08, 50], [.16, 26], [.3, 12], [1, 4]]) { g.strokeStyle = `rgba(255,36,64,${a})`; g.lineWidth = lw; g.strokeRect(pi.x1, pi.y1, pi.x2 - pi.x1, pi.y2 - pi.y1); }
+    // Logo de la promo dibujado en neón en el medio de la pista
+    {
+      const cx = (pi.x1 + pi.x2) / 2, cy = (pi.y1 + pi.y2) / 2 + 70;
+      g.save(); g.textAlign = "center"; g.textBaseline = "middle"; g.lineJoin = "round";
+      g.font = "italic 900 170px Saira, Arial Black, sans-serif";
+      for (const [a, lw] of [[.06, 34], [.12, 16], [.55, 3]]) { g.strokeStyle = `rgba(255,36,64,${a})`; g.lineWidth = lw; g.strokeText("INDU 2026", cx, cy); }
+      g.restore();
     }
-    g.strokeStyle = "rgba(255,36,64,.22)"; g.lineWidth = 1.2;
-    for (let x = pi.x1; x <= pi.x2; x += tile) { g.beginPath(); g.moveTo(x, pi.y1); g.lineTo(x, pi.y2); g.stroke(); }
-    for (let y = pi.y1; y <= pi.y2; y += tile) { g.beginPath(); g.moveTo(pi.x1, y); g.lineTo(pi.x2, y); g.stroke(); }
-    for (const [a, lw] of [[.12, 26], [.25, 14], [1, 4]]) { g.strokeStyle = `rgba(255,36,64,${a})`; g.lineWidth = lw; g.strokeRect(pi.x1, pi.y1, pi.x2 - pi.x1, pi.y2 - pi.y1); }
     // Pasillo central: alfombra roja con bordes dorados
     const gp = g.createLinearGradient(pa.x1, 0, pa.x2, 0);
     gp.addColorStop(0, "#4c0412"); gp.addColorStop(.5, "#7a0a1e"); gp.addColorStop(1, "#4c0412");
@@ -152,15 +154,6 @@ export async function crearVista3D(cont, salon) {
     // Alfombra roja del túnel, desde el estacionamiento hasta la pista
     g.strokeStyle = "#6a0819"; g.lineWidth = TU.ancho - 16; g.lineCap = "butt";
     g.beginPath(); g.moveTo(ini[0], ini[1]); g.lineTo(TU.b[0] + TU.ux * 20, TU.b[1] + TU.uy * 20); g.stroke();
-    // Alfombra de la zona de mesas con un dibujo de rombos sutil (un patrón chico que se repite)
-    {
-      const [pc, pg] = lienzo(24, 24);
-      pg.strokeStyle = "rgba(233,180,76,.07)"; pg.lineWidth = 1.2;
-      pg.beginPath(); pg.moveTo(12, 0); pg.lineTo(24, 12); pg.lineTo(12, 24); pg.lineTo(0, 12); pg.closePath(); pg.stroke();
-      pg.fillStyle = "rgba(233,180,76,.08)"; pg.fillRect(11, 11, 2, 2);
-      g.fillStyle = g.createPattern(pc, "repeat");
-      g.fillRect(Zm.x1, Zm.y1, pa.x1 - Zm.x1, Zm.y2 - Zm.y1); g.fillRect(pa.x2, Zm.y1, Zm.x2 - pa.x2, Zm.y2 - Zm.y1);
-    }
     // Sombras suaves pintadas en el piso (no cuestan nada al moverse): debajo de cada mesa
     for (const m of salon.mesas) {
       const sg = g.createRadialGradient(m.x, m.y + 2, m.r * .7, m.x, m.y + 2, m.r * 1.4);
@@ -175,11 +168,11 @@ export async function crearVista3D(cont, salon) {
       for (let i = 0; i < 4; i++) { const m2 = 4 + i * 5; g.fillStyle = `rgba(0,0,0,${.16 - i * .03})`; g.fillRect(x1 - m2, y1 - m2 + 4, x2 - x1 + m2 * 2, y2 - y1 + m2 * 2); }
       g.restore();
     }
-    // ...y contra las paredes, por dentro (da profundidad)
+    // ...y contra las paredes, por dentro: el reflejo rojo del neón
     for (const [ax, ay, bx, by, x, y, w, h] of [
       [P.x1, 0, P.x1 + 40, 0, P.x1, P.y1, 40, P.y2 - P.y1], [P.x2, 0, P.x2 - 40, 0, P.x2 - 40, P.y1, 40, P.y2 - P.y1],
       [0, P.y1, 0, P.y1 + 40, P.x1, P.y1, P.x2 - P.x1, 40], [0, P.y2, 0, P.y2 - 40, P.x1, P.y2 - 40, P.x2 - P.x1, 40]]) {
-      const lg = g.createLinearGradient(ax, ay, bx, by); lg.addColorStop(0, "rgba(0,0,0,.5)"); lg.addColorStop(1, "rgba(0,0,0,0)");
+      const lg = g.createLinearGradient(ax, ay, bx, by); lg.addColorStop(0, "rgba(255,36,64,.16)"); lg.addColorStop(1, "rgba(255,36,64,0)");   // el neón de las paredes se refleja en el piso
       g.fillStyle = lg; g.fillRect(x, y, w, h);
     }
     const piso = new THREE.Mesh(new THREE.PlaneGeometry((FX1 - FX0) * S, (FY1 - FY0) * S), new THREE.MeshBasicMaterial({ map: textura(c) }));
@@ -216,6 +209,10 @@ export async function crearVista3D(cont, salon) {
   scene.add(grupoTunel); grupoTunel.updateMatrixWorld(true);
   {
   }
+
+  { const pi = cfg.pista, a = 2.5;
+    for (const [x1, y1, x2, y2] of [[pi.x1 - a, pi.y1 - a, pi.x2 + a, pi.y1 + a], [pi.x1 - a, pi.y2 - a, pi.x2 + a, pi.y2 + a], [pi.x1 - a, pi.y1, pi.x1 + a, pi.y2], [pi.x2 - a, pi.y1, pi.x2 + a, pi.y2]])
+      caja(x1, y1, x2, y2, .04, 0, { material: neon, borde: false }); }
 
   await ceder();
   // ---------- ZONAS (escenario, barra, baños...) ----------
@@ -605,10 +602,10 @@ export async function crearVista3D(cont, salon) {
       transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
       uniforms: { uColor: { value: new THREE.Color(ROJO) } },
       vertexShader: `varying float vA; void main(){ vA = 1. + position.y / ${h.toFixed(1)}; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }`,
-      fragmentShader: `uniform vec3 uColor; varying float vA; void main(){ gl_FragColor = vec4(uColor * pow(vA, 2.2) * .32, 1.); }`,
+      fragmentShader: `uniform vec3 uColor; varying float vA; void main(){ gl_FragColor = vec4(uColor * pow(vA, 2.2) * .38, 1.); }`,
     });
     const blanco = m.clone(); blanco.uniforms = { uColor: { value: new THREE.Color(0xffd8de) } };
-    for (const f of [.2, .5, .8]) {
+    for (const f of [.1, .3, .5, .7, .9]) {
       const g = new THREE.Group(); g.position.set(X(z.x1 + (z.x2 - z.x1) * f), altura, Z(z.y2) + .5);
       g.add(new THREE.Mesh(geo, f === .5 ? blanco : m)); scene.add(g); haces.push({ g, fase: f * 7 });
     }
@@ -678,13 +675,13 @@ export async function crearVista3D(cont, salon) {
       fragmentShader: `varying vec2 vP; uniform float uT; uniform vec2 uTam;
         void main(){
           vec3 c = vec3(0.);
-          for (int i = 0; i < 5; i++) {
+          for (int i = 0; i < 7; i++) {
             float f = float(i);
             vec2 p = vec2(sin(uT * (.23 + f * .05) + f * 1.7), cos(uT * (.19 + f * .04) + f * 2.3)) * uTam * .38;
             float r = 3.2 + mod(f, 2.) * 1.4;
             float k = smoothstep(r, r * .2, length(vP - p));
             vec3 col = mod(f, 3.) < 1. ? vec3(1., .14, .25) : mod(f, 3.) < 2. ? vec3(1., .75, .8) : vec3(.85, .1, .5);
-            c += col * k * .32;
+            c += col * k * .42;
           }
           gl_FragColor = vec4(c, 1.); }`,
     });
@@ -985,7 +982,7 @@ export async function crearVista3D(cont, salon) {
     let k = 0;
     for (const [ax, ay, bx, by] of lados) {
       const largo = Math.hypot(bx - ax, by - ay) * S, n = Math.round(largo / 7);
-      for (let i = 0; i <= n; i++, k++) { pos.push(X(ax + (bx - ax) * i / n), 1.6, Z(ay + (by - ay) * i / n)); col.push(...(k % 2 ? cV : cR).clone().multiplyScalar(.75).toArray()); tam.push(10); }
+      for (let i = 0; i <= n; i++, k++) { pos.push(X(ax + (bx - ax) * i / n), 1.6, Z(ay + (by - ay) * i / n)); col.push(...(k % 2 ? cV : cR).clone().multiplyScalar(1.05).toArray()); tam.push(12); }
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
@@ -1018,6 +1015,7 @@ export async function crearVista3D(cont, salon) {
     tunel.animar(t);
     bola.rotation.y = t * .5; brillitos.uniforms.uT.value = t; brillitos.uniforms.uPR.value = pr;
     lucesPista.uniforms.uT.value = t; guirnaldas.uniforms.uT.value = t; guirnaldas.uniforms.uPR.value = pr; guirnaldas.uniforms.uAlto.value = renderer.domElement.height / pr;
+    neon.color.copy(neonBase).multiplyScalar(.72 + .28 * Math.sin(t * 2.2));   // el neón "respira"
     lamparitas.opacity = Math.sin(t * 6) > -.2 ? 1 : .35;   // las lamparitas del cartel titilan
     for (const h of haces) { h.g.rotation.z = Math.sin(t * .5 + h.fase) * .35; h.g.rotation.x = .25 + Math.sin(t * .37 + h.fase) * .15; }
     // Latido de la mesa destacada
