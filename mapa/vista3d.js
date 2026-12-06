@@ -1,12 +1,18 @@
 // =====================================================================
 // vista3d.js — El salón en 3D con Three.js.
-// Pensado para celulares baratos: materiales simples (sin sombras ni
-// postprocesado), las 153 mesas en UN solo objeto (InstancedMesh), los
+// Pensado para celulares baratos: materiales simples (sin sombras; el
+// resplandor del neón solo en equipos con resto), las 153 mesas en UN solo objeto (InstancedMesh), los
 // números de todas las mesas en UNA sola textura, y la calidad (pixelRatio)
 // baja sola si el celular no llega a ~45 cuadros por segundo.
 // El manejo con el dedo está hecho a medida (ver "MANEJO DEL MAPA").
 // =====================================================================
 import * as THREE from "three";
+import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
+import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
+import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
+import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
+import { CopyShader } from "three/addons/shaders/CopyShader.js";
+import { Pass } from "three/addons/postprocessing/Pass.js";
 
 const ROJO = 0xff2440, FONDO = 0x050203;
 const suave = t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;   // curva de aceleración
@@ -69,6 +75,41 @@ export async function crearVista3D(cont, salon) {
     campo.rotation.x = -Math.PI / 2; campo.position.y = -.12; scene.add(campo);
   }
   const camera = new THREE.PerspectiveCamera(50, 1, .3, 900);
+  // ---------- Resplandor del neón (brillo real alrededor de las luces) y bordes suaves ----------
+  // La escena se dibuja en memoria con los mismos colores que en pantalla y encima se suma el brillo.
+  // Solo en equipos con resto: si el celular no da abasto, la calidad automática lo apaga primero.
+  let resplandor = null;
+  if (!flojo) {
+    const rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
+    rt.texture.colorSpace = THREE.SRGBColorSpace;
+    const comp = new EffectComposer(renderer, rt);
+    for (const b of [comp.renderTarget1, comp.renderTarget2]) { b.isXRRenderTarget = true; b.texture.colorSpace = THREE.SRGBColorSpace; }
+    comp.addPass(new RenderPass(scene, camera));
+    const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), .75, .35, .62);
+    // si algún punto da un valor inválido, el brillo lo ignora (si no, lo desparrama como una mancha negra)
+    const hp = bloom.materialHighPassFilter;
+    hp.fragmentShader = hp.fragmentShader.replace("vec4 texel = texture2D( tDiffuse, vUv );", "vec4 texel = texture2D( tDiffuse, vUv ); if (any(isnan(texel)) || any(isinf(texel))) texel = vec4(0.); texel = clamp(texel, 0., 1.);");
+    if (!/isnan/.test(hp.fragmentShader)) console.warn("resplandor: no se pudo agregar la limpieza");
+    hp.needsUpdate = true;
+    comp.addPass(bloom);
+    // Los textos (carteles, nombre de la familia, pantalla) se dibujan después del brillo: nítidos y tapados por lo que corresponda
+    const capaTextos = new Pass(); capaTextos.needsSwap = false;
+    capaTextos.render = (rend, escritura, lectura) => {
+      rend.setRenderTarget(lectura); const ac = rend.autoClear; rend.autoClear = false;
+      camera.layers.set(1); rend.render(scene, camera); camera.layers.set(0); rend.autoClear = ac;
+    };
+    comp.addPass(capaTextos);
+    comp.addPass(new ShaderPass(CopyShader));
+    resplandor = { comp, bloom, off: false };
+    globalThis.__resplandor = resplandor;
+  }
+  // Los textos (carteles, nombre de la familia, pantalla) van en una capa aparte que no brilla
+  const sinBrillo = o => { o.layers.set(1); return o; };
+  camera.layers.enable(1);
+  const dibujar = dt => {
+    if (!resplandor || resplandor.off) { renderer.render(scene, camera); return; }
+    camera.layers.set(0); resplandor.comp.render(dt); camera.layers.enable(1);
+  };
   scene.add(new THREE.HemisphereLight(0xffe4e8, 0x2a0610, 2.4));
   const sol = new THREE.DirectionalLight(0xffffff, 1.4);
   sol.position.set(-20, 40, 30);
@@ -242,7 +283,7 @@ export async function crearVista3D(cont, salon) {
       const w = (z.x2 - z.x1) * S * .72, hP = w * .42, yP = z.alto_m + .4 + hP / 2;
       const pantalla = new THREE.Mesh(new THREE.PlaneGeometry(w, hP), new THREE.MeshBasicMaterial({ map: texturaPantalla() }));
       pantalla.position.set(X((z.x1 + z.x2) / 2), yP, Z(z.y1) + .25);
-      scene.add(pantalla);
+      sinBrillo(pantalla); scene.add(pantalla);
       const marco = new THREE.Mesh(new THREE.BoxGeometry(w + .3, hP + .3, .2), mat(0x0c0406));
       marco.position.copy(pantalla.position).add(new THREE.Vector3(0, 0, -.12)); scene.add(marco);
       // Parlantes
@@ -563,7 +604,7 @@ export async function crearVista3D(cont, salon) {
     g.fillStyle = "#fff"; g.textAlign = "center"; g.textBaseline = "middle";
     g.font = `italic 900 ${fs}px Saira, Arial Black, sans-serif`; g.fillText(texto, w / 2, h / 2 + 3);
     const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: textura(c), transparent: true, depthWrite: false, fog: false }));
-    s.position.set(x, y, z); s.renderOrder = 5; scene.add(s);
+    s.position.set(x, y, z); s.renderOrder = 5; sinBrillo(s); scene.add(s);
     const item = { sprite: s, base: tam * 1.3, aspecto: c.width / c.height };
     carteles.push(item);
     return item;
@@ -660,14 +701,14 @@ export async function crearVista3D(cont, salon) {
     const ancho = 6.4, alto = ancho * H / W, y0 = T.alto_m + 1.45;
     const grupo = new THREE.Group(); grupo.position.set(0, y0 + alto / 2, -.2); grupo.rotation.set(-.12, Math.PI, 0, "YXZ"); grupoTunel.add(grupo);   // mira hacia el estacionamiento
     const geo = new THREE.PlaneGeometry(ancho, alto);
-    grupo.add(new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: textura(c), transparent: true, side: THREE.DoubleSide })));
+    grupo.add(sinBrillo(new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: textura(c), transparent: true, side: THREE.DoubleSide }))));
     const luces = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: textura(cl), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
-    luces.position.z = .02; grupo.add(luces);
+    luces.position.z = .02; sinBrillo(luces); grupo.add(luces);
     const hb = halo(9, .35); hb.position.z = -.3; grupo.add(hb);
     // Letrero colgante con el nombre de la familia (se dibuja en cada búsqueda)
     const [cb, gb] = lienzo(1024, 150), texB = textura(cb);
     const letrero = new THREE.Mesh(new THREE.PlaneGeometry(7.2, 7.2 * 150 / 1024), new THREE.MeshBasicMaterial({ map: texB, transparent: true, side: THREE.DoubleSide }));
-    letrero.position.set(0, T.alto_m + .78, -.25); letrero.rotation.y = Math.PI; letrero.visible = false; grupoTunel.add(letrero);
+    letrero.position.set(0, T.alto_m + .78, -.25); letrero.rotation.y = Math.PI; letrero.visible = false; sinBrillo(letrero); grupoTunel.add(letrero);
     return { luces: luces.material, ponerNombre(nombre) {
       letrero.visible = !!nombre; if (!nombre) return;
       gb.clearRect(0, 0, 1024, 150);
@@ -1091,13 +1132,16 @@ export async function crearVista3D(cont, salon) {
     scene.fog.near = dCam + 30; scene.fog.far = dCam + 280;
     cieloGrupo.position.copy(camera.position);
     numeros.material.uniforms.uGiro.value = Math.atan2(camera.position.x - mira.x, camera.position.z - mira.z);   // números siempre derechos
-    renderer.render(scene, camera);
+    dibujar(dt);
 
     // Calidad automática: si van menos de ~45 cuadros por segundo, baja la resolución
     if (ignorar > 0) { ignorar--; return; }
     acumulado += dt; cuadros++;
     if (cuadros === 60) {
-      if (acumulado / cuadros > 1 / 45 && pr > 1) { pr = Math.max(1, pr - (pr > 2 ? .5 : .25)); renderer.setPixelRatio(pr); medir(); ignorar = 20; }
+      if (acumulado / cuadros > 1 / 45) {
+        if (resplandor && !resplandor.off) { resplandor.off = true; ignorar = 30; }   // primero se apaga el resplandor
+        else if (pr > 1) { pr = Math.max(1, pr - (pr > 2 ? .5 : .25)); renderer.setPixelRatio(pr); medir(); ignorar = 20; }
+      }
       cuadros = 0; acumulado = 0;
     }
   }
@@ -1107,6 +1151,7 @@ export async function crearVista3D(cont, salon) {
     const w = cont.clientWidth, h = cont.clientHeight;
     if (!w || !h) return;
     renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
+    if (resplandor) { resplandor.comp.setPixelRatio(Math.min(pr, 2)); resplandor.comp.setSize(w, h); }
   }
   const ro = new ResizeObserver(medir); ro.observe(cont); medir();
   let andando = false;
@@ -1120,6 +1165,7 @@ export async function crearVista3D(cont, salon) {
   for (const tx of texturas) { renderer.initTexture(tx); await ceder(); }
   await ceder();
   if (renderer.compileAsync) await renderer.compileAsync(scene, camera); else renderer.compile(scene, camera);
+  if (resplandor) { resplandor.comp.render(0); await ceder(); }   // deja listos los efectos del resplandor antes de mostrarse
 
   const quitarRecorrido = () => { if (ruta) matCinta.uniforms.uRevelado.value = ruta.largo + 1; caminante.visible = false; };
   return {
@@ -1132,7 +1178,7 @@ export async function crearVista3D(cont, salon) {
       dibujarPantalla(extra.nombre || null, mt); cartelera.ponerNombre(extra.nombre || null);
       modo = "espera"; viaje = anim = inercia = null; dedos.clear(); gesto = null;
       if (ruta) { poseDelRecorrido(-INTRO, camera.position, mira); camera.lookAt(mira); }
-      renderer.render(scene, camera);
+      dibujar(0);
     },
     arrancar: arrancarRecorrido,
     repetir: arrancarRecorrido,
