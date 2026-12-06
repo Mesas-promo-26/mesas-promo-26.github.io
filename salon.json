@@ -32,17 +32,17 @@
   "pasillo": { "nombre": "PASILLO CENTRAL", "x1": 556, "y1": 802, "x2": 624, "y2": 1325 },
 
   "mesas": {
-    "_LEEME": "153 mesas redondas. 'filas' dice, para cada fila (de la pista hacia el fondo), desde qué columna hasta qué columna hay mesa. Para mover o sacar una mesa puntual usá 'ajustes' con su código (lado-fila-columna, ej. I-3-5 o D-10-8).",
+    "_LEEME": "153 mesas redondas. Las filas están ESTIRADAS o acortadas para que ninguna familia (ni el grupo de amigos 24 a 30) quede cortada entre dos filas: algunas tienen una mesa más (columna 9). 'filas' dice, para cada fila (de la pista hacia el fondo), desde qué columna hasta qué columna hay mesa. Para mover o sacar una mesa puntual usá 'ajustes' con su código (lado-fila-columna, ej. I-3-5 o D-10-8).",
     "diametro": 38,
     "filas_y": [841, 889, 938, 987, 1036, 1085, 1134, 1183, 1231, 1280],
     "lados": {
       "izquierdo": {
-        "columnas_x": [127, 178, 228, 279, 330, 380, 431, 482],
-        "filas": [[2, 8], [2, 8], [2, 8], [2, 8], [1, 8], [1, 8], [1, 8], [1, 8], [1, 8], [1, 5]]
+        "columnas_x": [127, 178, 228, 279, 330, 380, 431, 482, 532],
+        "filas": [[2, 9], [2, 9], [2, 8], [2, 8], [1, 8], [1, 8], [1, 8], [1, 8], [1, 9], [1, 6]]
       },
       "derecho": {
-        "columnas_x": [672, 723, 774, 825, 875, 926, 977, 1027],
-        "filas": [[1, 8], [1, 8], [1, 8], [1, 8], [1, 8], [1, 8], [1, 8], [1, 8], [1, 8], [1, 8]]
+        "columnas_x": [672, 723, 774, 825, 875, 926, 977, 1027, 1078],
+        "filas": [[1, 9], [1, 8], [1, 9], [1, 7], [1, 9], [1, 7], [1, 9], [1, 6], [1, 8], [1, 4]]
       }
     },
     "ajustes": {
