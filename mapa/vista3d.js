@@ -85,7 +85,7 @@ export async function crearVista3D(cont, salon) {
     const comp = new EffectComposer(renderer, rt);
     for (const b of [comp.renderTarget1, comp.renderTarget2]) { b.isXRRenderTarget = true; b.texture.colorSpace = THREE.SRGBColorSpace; }
     comp.addPass(new RenderPass(scene, camera));
-    const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), .75, .35, .62);
+    const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), .45, .3, .66);
     // si algún punto da un valor inválido, el brillo lo ignora (si no, lo desparrama como una mancha negra)
     const hp = bloom.materialHighPassFilter;
     hp.fragmentShader = hp.fragmentShader.replace("vec4 texel = texture2D( tDiffuse, vUv );", "vec4 texel = texture2D( tDiffuse, vUv ); if (any(isnan(texel)) || any(isinf(texel))) texel = vec4(0.); texel = clamp(texel, 0., 1.);");
