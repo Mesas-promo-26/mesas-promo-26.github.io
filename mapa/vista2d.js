@@ -8,10 +8,7 @@ export function crearVista2D(cont, salon) {
   const cv = document.createElement("canvas"); cont.prepend(cv);
   const g = cv.getContext("2d");
   // Zona a mostrar: el salón más el túnel y el punto de partida en el estacionamiento
-  // (si el punto de partida queda muy lejos, como en el plano a escala real, se muestra el salón y el túnel; el camino entra desde el borde)
-  const lejos = Math.hypot(ini[0] - (P.x1 + P.x2) / 2, ini[1] - (P.y1 + P.y2) / 2) > Math.max(P.x2 - P.x1, P.y2 - P.y1);
-  const ix = lejos ? T.a[0] : ini[0], iy = lejos ? P.y1 : ini[1];
-  const VX0 = Math.min(P.x1, ix) - 10, VX1 = Math.max(P.x2, ix) + 30, VY0 = Math.min(P.y1, iy) - 30, VY1 = Math.max(P.y2, iy) + 10;
+  const VX0 = Math.min(P.x1, ini[0]) - 10, VX1 = Math.max(P.x2, ini[0]) + 30, VY0 = Math.min(P.y1, ini[1]) - 30, VY1 = Math.max(P.y2, ini[1]) + 10;
   let k = 1, ox = 0, oy = 0, dpr = 1, lista = [], ruta = null, acum = [], largo = 0, avance = 0, raf = 0, visible = false, inicio = 0;
 
   function medir() {

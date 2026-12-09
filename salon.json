@@ -1,175 +1,74 @@
 {
-  "_LEEME": "Plano del predio A ESCALA REAL (medido con OpenStreetMap y foto satelital, dic. 2026). 1 px = 5 cm, o sea 20 px = 1 metro. El salón es la cancha de fútbol pegada a la calle 4 de Febrero: 72 m de ancho por 101 m de largo. Para mover algo, cambiá sus números acá y recargá la página.",
+  "_LEEME": "Plano del salón. Todo está en píxeles del croquis (1160 x 1445). 1 px = 0,05 m. Para mover algo, cambiá sus números acá y recargá la página.",
+
   "escala_m_por_px": 0.05,
-  "paredes": {
-    "_LEEME": "La cancha: 72 x 101 m. El lado largo corre a lo largo de la calle 4 de Febrero, hacia la Ruta 41.",
-    "x1": 0,
-    "y1": 0,
-    "x2": 1440,
-    "y2": 2020,
-    "alto_m": 1.2
-  },
-  "calles": {
-    "_LEEME": "Calles a su distancia real. 4 de Febrero: a ~27 m de la cancha. Carrasco: a ~140 m (en el medio hay árboles). La Ruta 41 queda a ~266 m de las mesas, así que no se dibuja: solo un cartel.",
-    "izquierda": {
-      "x1": -620,
-      "x2": -460
-    },
-    "derecha": {
-      "x1": 4160,
-      "x2": 4320
-    },
-    "ruta": {
-      "distancia_m": 266
-    }
-  },
+
+  "paredes": { "x1": 12, "y1": 100, "x2": 1122, "y2": 1325, "alto_m": 1.2 },
+
   "estacionamiento": {
-    "_LEEME": "El campo de arriba (del lado de la Carrasco), atrás del escenario y a la derecha. Medido a ojo en la foto: ~140 x 55 m. 'acceso' = el costado derecho de la cancha, por donde se camina hasta el túnel.",
-    "nombre": "ESTACIONAMIENTO",
-    "x1": 1240,
-    "y1": -1160,
-    "x2": 4080,
-    "y2": -60,
-    "calle": "CALLE CARRASCO",
-    "calleIzq": "CALLE 4 DE FEBRERO",
-    "ruta": "RUTA 41",
-    "acceso": {
-      "x1": 1440,
-      "y1": -60,
-      "x2": 1640,
-      "y2": 420
-    }
+    "_LEEME": "Está atrás del escenario y un poco a la derecha (el escenario le da la espalda). Se entra desde la calle Carrasco (de tierra, a la derecha). La Ruta 41 pasa del lado de las mesas (abajo). 'acceso' = el terreno al costado derecho del salón, por donde se camina hasta el túnel.",
+    "nombre": "ESTACIONAMIENTO", "x1": 600, "y1": -420, "x2": 1520, "y2": 50, "calle": "CALLE CARRASCO", "calleIzq": "CALLE 4 DE FEBRERO", "ruta": "RUTA 41",
+    "acceso": { "x1": 1150, "y1": 50, "x2": 1520, "y2": 430 }
   },
+
   "entrada": {
-    "_LEEME": "El recorrido arranca en 'inicio' (entrando desde la calle Carrasco al estacionamiento), baja por el costado derecho de la cancha y entra de costado por el túnel de aros. 'boca' = afuera, 'salida' = adentro.",
-    "inicio": [4000, -600],
-    "tunel": {
-      "boca": [1518, 300],
-      "salida": [1358, 300],
-      "ancho": 76,
-      "arcos": 10,
-      "alto_m": 3.2
-    }
+    "_LEEME": "El recorrido arranca en 'inicio' (entrando desde la calle Carrasco al estacionamiento, atrás del escenario), baja por el costado derecho del salón y entra de costado por el túnel de aros. 'boca' = donde empieza el túnel (afuera), 'salida' = donde termina (adentro). 1 px = 5 cm.",
+    "inicio": [1440, -60],
+    "tunel": { "boca": [1200, 300], "salida": [1040, 300], "ancho": 76, "arcos": 10, "alto_m": 3.2 }
   },
+
   "zonas": [
-    {
-      "id": "escenario",
-      "nombre": "ESCENARIO",
-      "tipo": "escenario",
-      "x1": 540,
-      "y1": 30,
-      "x2": 900,
-      "y2": 110,
-      "alto_m": 1.0
-    },
-    {
-      "id": "fotos",
-      "nombre": "FOTOS",
-      "tipo": "fotos",
-      "x1": 940,
-      "y1": 50,
-      "x2": 1068,
-      "y2": 90,
-      "alto_m": 2.2
-    },
-    {
-      "id": "barra",
-      "nombre": "BARRA",
-      "tipo": "barra",
-      "cx": 124,
-      "cy": 280,
-      "largo": 234,
-      "ancho": 57,
-      "angulo": -30,
-      "alto_m": 1.1
-    },
-    {
-      "id": "banos-izq",
-      "nombre": "BAÑOS",
-      "tipo": "banos",
-      "x1": 8,
-      "y1": 400,
-      "x2": 56,
-      "y2": 556,
-      "alto_m": 2.4
-    },
-    {
-      "id": "banos-der",
-      "nombre": "BAÑOS",
-      "tipo": "banos",
-      "x1": 1384,
-      "y1": 440,
-      "x2": 1432,
-      "y2": 596,
-      "alto_m": 2.4
-    },
-    {
-      "id": "carro",
-      "nombre": "CARRO",
-      "tipo": "carro",
-      "x1": 1384,
-      "y1": 620,
-      "x2": 1432,
-      "y2": 738,
-      "alto_m": 1.4
-    },
-    {
-      "id": "egresados",
-      "nombre": "MESA EGRESADOS",
-      "tipo": "mesa-larga",
-      "x1": 574,
-      "y1": 760,
-      "x2": 866,
-      "y2": 798,
-      "alto_m": 0.78
-    },
-    {
-      "id": "profes",
-      "nombre": "MESA PROFES",
-      "tipo": "mesa-larga",
-      "x1": 20,
-      "y1": 860,
-      "x2": 54,
-      "y2": 1044,
-      "alto_m": 0.78
-    }
+    { "id": "escenario", "nombre": "ESCENARIO", "tipo": "escenario", "x1": 283, "y1": 121, "x2": 653, "y2": 188, "alto_m": 1.0 },
+    { "id": "fotos", "nombre": "FOTOS", "tipo": "fotos", "x1": 673, "y1": 140, "x2": 800, "y2": 179, "alto_m": 2.2 },
+    { "id": "barra", "nombre": "BARRA", "tipo": "barra", "cx": 205, "cy": 286, "largo": 234, "ancho": 57, "angulo": -30, "alto_m": 1.1 },
+    { "id": "banos-izq", "nombre": "BAÑOS", "tipo": "banos", "x1": 20, "y1": 374, "x2": 68, "y2": 530, "alto_m": 2.4 },
+    { "id": "banos-der", "nombre": "BAÑOS", "tipo": "banos", "x1": 1063, "y1": 433, "x2": 1111, "y2": 589, "alto_m": 2.4 },
+    { "id": "carro", "nombre": "CARRO", "tipo": "carro", "x1": 1063, "y1": 647, "x2": 1111, "y2": 764, "alto_m": 1.4 },
+    { "id": "egresados", "nombre": "MESA EGRESADOS", "tipo": "mesa-larga", "x1": 429, "y1": 764, "x2": 721, "y2": 802, "alto_m": 0.78 },
+    { "id": "profes", "nombre": "MESA PROFES", "tipo": "mesa-larga", "x1": 71, "y1": 823, "x2": 105, "y2": 1006, "alto_m": 0.78 }
   ],
-  "pista": {
-    "nombre": "PISTA",
-    "x1": 250,
-    "y1": 160,
-    "x2": 1190,
-    "y2": 715
-  },
-  "pasillo": {
-    "nombre": "PASILLO CENTRAL",
-    "x1": 680,
-    "y1": 798,
-    "x2": 760,
-    "y2": 2020
-  },
+
+  "pista": { "nombre": "PISTA", "x1": 110, "y1": 200, "x2": 1050, "y2": 755 },
+  "pasillo": { "nombre": "PASILLO CENTRAL", "x1": 556, "y1": 802, "x2": 624, "y2": 1325 },
+
   "mesas": {
-    "_LEEME": "139 mesas redondas de 1,9 m, separadas 3,6 m de centro a centro (lo que piden las mesas de 10 con sus sillas y lugar para pasar). Cada fila tiene como mucho 8 mesas por lado y NINGUNA familia queda cortada entre dos filas (el grupo 24 a 30 va junto). 'filas' dice, para cada fila (de la pista hacia el fondo), desde qué columna hasta qué columna hay mesa. Las de la izquierda se pegan al pasillo central, igual que las de la derecha. Para mover o sacar una mesa puntual usá 'ajustes' con su código (lado-fila-columna, ej. I-3-5).",
+    "_LEEME": "139 mesas redondas (se sacaron las 14 que no tenían familia: ver ajustes). Las filas están ESTIRADAS o acortadas para que ninguna familia (ni el grupo de amigos 24 a 30) quede cortada entre dos filas: algunas tienen una mesa más (columna 9). 'filas' dice, para cada fila (de la pista hacia el fondo), desde qué columna hasta qué columna hay mesa. Para mover o sacar una mesa puntual usá 'ajustes' con su código (lado-fila-columna, ej. I-3-5 o D-10-8).",
     "diametro": 38,
-    "filas_y": [872, 944, 1016, 1088, 1160, 1232, 1304, 1376, 1448, 1520],
+    "filas_y": [841, 889, 938, 987, 1036, 1085, 1134, 1183, 1231, 1280],
     "lados": {
       "izquierdo": {
-        "columnas_x": [140, 212, 284, 356, 428, 500, 572, 644],
-        "filas": [[1, 8], [1, 8], [2, 8], [2, 8], [2, 8], [2, 8], [1, 8], [2, 8], [1, 8], [1, 8]]
+        "columnas_x": [127, 178, 228, 279, 330, 380, 431, 482, 532],
+        "filas": [[2, 9], [2, 9], [2, 8], [2, 8], [1, 8], [1, 8], [1, 8], [1, 8], [1, 9], [1, 6]]
       },
       "derecho": {
-        "columnas_x": [796, 868, 940, 1012, 1084, 1156, 1228, 1300],
-        "filas": [[1, 7], [1, 7], [1, 8], [1, 7], [1, 7], [1, 6], [1, 7], [1, 7], [1, 8]]
+        "columnas_x": [672, 723, 774, 825, 875, 926, 977, 1027, 1078],
+        "filas": [[1, 9], [1, 8], [1, 9], [1, 7], [1, 9], [1, 7], [1, 9], [1, 6], [1, 8], [1, 4]]
       }
     },
     "ajustes": {
+      "_sacadas": "8/12: mesas sin familia (72, 73 y 142 a 153). Para volver a ponerlas, borrá estas líneas y sacá los números de numeracion.saltear.",
+      "I-10-1": null,
+      "I-10-2": null,
+      "D-9-1": null,
+      "D-9-2": null,
+      "D-9-3": null,
+      "D-9-4": null,
+      "D-9-5": null,
+      "D-9-6": null,
+      "D-9-7": null,
+      "D-9-8": null,
+      "D-10-1": null,
+      "D-10-2": null,
+      "D-10-3": null,
+      "D-10-4": null,
       "_ejemplo_mover": "\"I-3-5\": { \"x\": 335, \"y\": 940 }",
-      "_ejemplo_sacar": "\"D-9-8\": null"
+      "_ejemplo_sacar": "\"D-10-8\": null"
     },
     "extra": []
   },
+
   "numeracion": {
-    "_LEEME": "Así se numera automáticamente: lado izquierdo y después el derecho, fila por fila desde la pista, de izquierda a derecha. 'saltear' = números que no se usan (72 y 73 eran de Camila Rodríguez, que no va; las mesas de después no cambian de número). Si llenás 'lista' (códigos en orden), manda la lista. 'cambios' pisa números sueltos: { \"I-1-2\": 40 }.",
+    "_LEEME": "PROVISORIA. Así se numera automáticamente. Si llenás 'lista' (códigos en orden: el primero es la mesa 1), manda la lista. 'saltear' = números que no se usan (las mesas de después no cambian de número). 'cambios' pisa números sueltos: { \"I-1-2\": 40 }.",
     "empieza_en": 1,
     "orden_lados": ["izquierdo", "derecho"],
     "filas": "desde-la-pista",
@@ -179,18 +78,14 @@
     "lista": [],
     "cambios": {}
   },
+
   "recorrido": {
     "_LEEME": "Ajustes del camino. 'costo_entre_mesas' alto = prefiere ir por la pista y el pasillo central antes que meterse entre mesas.",
-    "celda": 8,
+    "celda": 5,
     "margen_obstaculos": 6,
     "margen_mesas": 0,
     "llegada": 9,
     "costo_entre_mesas": 3.5,
-    "zona_mesas": {
-      "x1": 60,
-      "y1": 810,
-      "x2": 1400,
-      "y2": 1570
-    }
+    "zona_mesas": { "x1": 100, "y1": 822, "x2": 1050, "y2": 1305 }
   }
 }
