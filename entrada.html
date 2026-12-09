@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#050203">
+<meta name="robots" content="noindex">
+<meta name="description" content="Sacá tu entrada para la cena de la Promo 2026 si no tenés pulsera.">
+<meta property="og:title" content="Entrada a la cena · Promo 2026">
+<meta property="og:description" content="Para los invitados sin pulsera: buscá al egresado que te invitó y sacá tu entrada con QR.">
+<meta property="og:image" content="fondo.jpg">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>♥</text></svg>">
+<title>Entrada a la cena · Promo 2026</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..900&family=Saira:ital,wght@1,800;1,900&display=swap">
+<link rel="stylesheet" href="entradas.css">
+</head>
+<body>
+<main class="wrap">
+  <header class="top">
+    <img class="logo" src="logo-indu26.webp" alt="Indu 26" width="1400" height="316">
+    <div class="eyebrow">Promo 2026 · Vegas Night</div>
+    <h1>Tu entrada a la cena</h1>
+    <p class="lead">Para los invitados que <b>no tienen pulsera</b>. Cada entrada es para <b>una persona</b> y se usa <b>una sola vez</b> en la puerta.</p>
+  </header>
+
+  <section class="panel" id="mias" hidden>
+    <h2>Tus entradas</h2>
+    <div class="mias" id="listaMias"></div>
+  </section>
+
+  <!-- Paso 1: el egresado -->
+  <section class="panel" id="paso1">
+    <div class="paso"><i>1</i> ¿Quién te invitó?</div>
+    <form id="formBuscar" class="fila" role="search">
+      <input id="q" type="search" autocomplete="off" autocapitalize="words" spellcheck="false" placeholder="Apellido" aria-label="Nombre o apellido del egresado">
+      <button class="go" type="submit">Buscar</button>
+    </form>
+    <p class="nota">Escribí el apellido completo del egresado, como está en la lista de la promo.</p>
+    <div class="familias" id="familias" aria-live="polite"></div>
+  </section>
+
+  <!-- Paso 2: tus datos -->
+  <section class="panel" id="paso2" hidden>
+    <div class="paso"><i>2</i> Tus datos</div>
+    <div class="elegida"><span>Te invitó <b id="elegidaNombre"></b></span><button class="link" type="button" id="cambiar">Cambiar</button></div>
+    <form id="formDatos" class="panel" style="padding:0;border:0;background:none;box-shadow:none" novalidate>
+      <label>Tu nombre y apellido
+        <input id="invitado" type="text" autocomplete="name" autocapitalize="words" maxlength="80" required placeholder="Ej: Laura Gómez">
+      </label>
+      <label>Tu correo electrónico
+        <input id="email" type="email" autocomplete="email" inputmode="email" maxlength="120" required placeholder="nombre@gmail.com">
+      </label>
+      <p class="error" id="errorDatos" role="alert" hidden></p>
+      <button class="go ancho" type="submit" id="generar">Generar mi entrada</button>
+      <p class="nota">Si venís con más personas, cada una saca su propia entrada (pueden usar el mismo correo).</p>
+    </form>
+  </section>
+
+  <!-- Paso 3: la entrada -->
+  <section id="paso3" hidden>
+    <div id="entrada"></div>
+    <div class="acciones" style="margin-top:12px">
+      <button class="go" type="button" id="guardar">Guardar</button>
+      <button class="sec" type="button" id="otra">Otra entrada</button>
+    </div>
+    <p class="nota" style="text-align:center;margin-top:10px">Guardá la imagen o sacale captura: en la puerta te escanean el QR.</p>
+  </section>
+
+  <footer>¿Problemas con tu entrada? Consultá con la organización de la promo.</footer>
+</main>
+
+<script type="module">
+import { rpc, esc, textoMesas, buscarEgresado, htmlEntrada, pintarQRs, guardarImagen, misEntradas, guardarMia } from "./entradas.js";
+const $ = id => document.getElementById(id);
+let familia = null, actual = null;
+
+function mostrarMias() {
+  const l = misEntradas();
+  $("mias").hidden = !l.length;
+  $("listaMias").innerHTML = l.map((e, i) => `<button class="mia" type="button" data-i="${i}"><span><strong>${esc(e.invitado)}</strong><br><small>Familia de ${esc(e.egresado)} · ${esc(textoMesas(e.mesas))}</small></span><span aria-hidden="true">Ver ›</span></button>`).join("");
+}
+$("listaMias").addEventListener("click", ev => { const b = ev.target.closest("[data-i]"); if (b) verEntrada(misEntradas()[+b.dataset.i]); });
+
+$("formBuscar").addEventListener("submit", async ev => {
+  ev.preventDefault();
+  const caja = $("familias"), texto = $("q").value.trim();
+  if (!texto) { caja.innerHTML = `<p class="error">Escribí el apellido del egresado.</p>`; return; }
+  caja.innerHTML = `<p class="nota">Buscando…</p>`;
+  let lista;
+  try { lista = await buscarEgresado(texto); } catch { caja.innerHTML = `<p class="error">No se pudo buscar. Revisá la conexión y probá de nuevo.</p>`; return; }
+  if (!lista.length) { caja.innerHTML = `<p class="error">No encontramos «${esc(texto)}». Escribí el apellido completo, como está en la lista de la promo.</p>`; return; }
+  caja.innerHTML = lista.map((f, i) => `<button class="familia" type="button" data-i="${i}"><span><strong>${esc(f.nombre)}</strong><br><small>${esc(f.curso || "")}</small></span><span aria-hidden="true">Elegir ›</span></button>`).join("");
+  caja.onclick = e2 => { const b = e2.target.closest("[data-i]"); if (b) elegir(lista[+b.dataset.i]); };
+  if (lista.length === 1) caja.querySelector(".familia").focus();
+});
+
+function elegir(f) {
+  familia = f;
+  $("elegidaNombre").textContent = f.nombre;
+  $("paso1").hidden = true; $("paso2").hidden = false; $("paso3").hidden = true;
+  $("errorDatos").hidden = true;
+  $("invitado").focus();
+}
+$("cambiar").onclick = () => { $("paso2").hidden = true; $("paso1").hidden = false; $("q").focus(); };
+
+const MENSAJES = { egresado: "No encontramos a ese egresado. Buscalo de nuevo.", nombre: "Escribí tu nombre y apellido.", email: "Revisá el correo: parece que está mal escrito.", muchas: "Esta familia ya sacó muchas entradas. Consultá con la organización." };
+$("formDatos").addEventListener("submit", async ev => {
+  ev.preventDefault();
+  const invitado = $("invitado").value.trim().replace(/\s+/g, " "), email = $("email").value.trim(), err = $("errorDatos");
+  err.hidden = true;
+  if (invitado.length < 3 || !invitado.includes(" ")) { err.textContent = "Escribí tu nombre y tu apellido."; err.hidden = false; $("invitado").focus(); return; }
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { err.textContent = MENSAJES.email; err.hidden = false; $("email").focus(); return; }
+  const boton = $("generar"); boton.disabled = true; boton.textContent = "Generando…";
+  try {
+    const token = await rpc("pedir_entrada", { p_egresado: familia.nombre, p_desde: familia.desde, p_hasta: familia.hasta, p_invitado: invitado, p_email: email });
+    const e = { token, invitado, egresado: familia.nombre, mesas: familia.hasta > familia.desde ? `${familia.desde}-${familia.hasta}` : `${familia.desde}` };
+    guardarMia(e); mostrarMias(); verEntrada(e);
+  } catch (x) {
+    err.textContent = MENSAJES[x.codigo] || "No se pudo generar la entrada. Revisá la conexión y probá de nuevo."; err.hidden = false;
+  } finally { boton.disabled = false; boton.textContent = "Generar mi entrada"; }
+});
+
+async function verEntrada(e) {
+  actual = e;
+  $("paso1").hidden = true; $("paso2").hidden = true; $("paso3").hidden = false;
+  $("entrada").innerHTML = htmlEntrada(e);
+  await pintarQRs($("entrada"));
+  $("paso3").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+$("guardar").onclick = async () => { const b = $("guardar"); b.disabled = true; try { await guardarImagen(actual); } finally { b.disabled = false; } };
+$("otra").onclick = () => {
+  $("paso3").hidden = true;
+  if (familia) { $("invitado").value = ""; elegir(familia); } else { $("paso1").hidden = false; $("q").focus(); }
+};
+mostrarMias();
+</script>
+</body>
+</html>

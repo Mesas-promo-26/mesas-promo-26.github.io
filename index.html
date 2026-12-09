@@ -172,6 +172,9 @@ main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 34px; padding-
 .detalle b { font-family: var(--display); font-style: italic; font-weight: 900; font-size: 19px; }
 .detalle p { margin: 2px 0 0; color: #e6cfd4; font-size: 13.5px; }
 .detalle button { flex: none; width: 36px; height: 36px; border-radius: 50%; border: 1px solid rgba(255,255,255,.14); background: rgba(255,255,255,.08); }
+.sinpulsera { margin-top: 4px; padding: 10px 16px; border-radius: 999px; color: #ffd0d7; text-decoration: none; font-size: 15px; background: rgba(18,6,9,.7); border: 1px solid var(--edge); }
+.sinpulsera b { color: #fff; }
+.sinpulsera:hover { border-color: var(--neon-hot); }
 footer { text-align: center; color: var(--dim); font-size: 13px; padding-bottom: 8px; }
 .espera { display: grid; gap: 4px; padding: 16px 18px; border-radius: 16px; background: rgba(255,36,64,.08); border: 1px dashed rgba(255,70,92,.45); }
 .espera b { font-family: var(--display); font-style: italic; font-weight: 900; font-size: 19px; }
@@ -383,6 +386,7 @@ html.mapa-abierto, html.mapa-abierto body { overflow: hidden; overscroll-behavio
         <button class="go" type="submit" aria-label="Buscar"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/></svg><span>Buscar</span></button>
       </div>
     </form>
+    <a class="sinpulsera" href="entrada.html">¿No tenés pulsera? <b>Sacá tu entrada a la cena</b> ›</a>
   </div>
 </header>
 

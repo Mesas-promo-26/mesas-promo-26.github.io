@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#050203">
+<meta name="robots" content="noindex">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>♥</text></svg>">
+<title>Entrada a la cena · Promo 2026</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..900&family=Saira:ital,wght@1,800;1,900&display=swap">
+<link rel="stylesheet" href="entradas.css">
+</head>
+<body>
+<main class="wrap">
+  <header class="top">
+    <img class="logo" src="logo-indu26.webp" alt="Indu 26" width="1400" height="316">
+    <div class="eyebrow">Promo 2026 · Vegas Night</div>
+    <h1 id="titulo">Entrada a la cena</h1>
+  </header>
+
+  <!-- Lo que ve el invitado si abre su propio QR -->
+  <section id="invitado" hidden></section>
+
+  <!-- Seguridad: poner el código una sola vez en este celular -->
+  <section class="panel" id="login" hidden>
+    <h2>Seguridad de la puerta</h2>
+    <p class="nota">Poné el código de la puerta. Se guarda en este celular y no lo vas a tener que poner de nuevo.</p>
+    <form id="formClave" class="fila">
+      <input id="clave" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Código" aria-label="Código de la puerta">
+      <button class="go" type="submit">Entrar</button>
+    </form>
+    <p class="error" id="errorClave" role="alert" hidden></p>
+  </section>
+
+  <!-- Seguridad: escáner -->
+  <section class="panel" id="escaner" hidden>
+    <div class="contador" aria-live="polite"><div><strong id="nEntraron">–</strong><span>ya entraron</span></div><div><strong id="nTotal">–</strong><span>entradas sacadas</span></div></div>
+    <div class="camara" id="camara" hidden><video id="video" playsinline muted></video><div class="mira" aria-hidden="true"></div></div>
+    <button class="go ancho" type="button" id="abrirCamara">Escanear entrada</button>
+    <p class="nota" id="notaCamara">También podés escanear el QR con la cámara común del celular: se abre esta página y marca la entrada sola.</p>
+    <button class="link" type="button" id="salir">Salir de este celular</button>
+  </section>
+</main>
+
+<!-- Resultado grande, verde o rojo -->
+<div class="resultado" id="resultado" role="alertdialog" aria-live="assertive" hidden>
+  <div class="icono" id="resIcono" aria-hidden="true"></div>
+  <p class="grande" id="resGrande"></p>
+  <p class="quien" id="resQuien"></p>
+  <p class="det" id="resDet"></p>
+  <button class="go" type="button" id="siguiente">Escanear la siguiente</button>
+</div>
+
+<script type="module">
+import { rpc, esc, textoMesas, hora, tokenDeTexto, htmlEntrada, pintarQRs } from "./entradas.js";
+const $ = id => document.getElementById(id);
+const LS = "indu26-puerta";
+let clave = localStorage.getItem(LS) || "";
+const ICONO_OK = `<svg width="72" height="72" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>`;
+const ICONO_MAL = `<svg width="72" height="72" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>`;
+
+function mostrar(id) { for (const s of ["invitado", "login", "escaner"]) $(s).hidden = s !== id; }
+// el invitado ya ve el título en su entrada: arriba queda solo el logo
+const soloLogo = si => { for (const el of document.querySelectorAll(".top .eyebrow, .top h1")) el.hidden = si; };
+
+async function actualizarContador() {
+  try { const r = await rpc("resumen_puerta", { p_clave: clave }); if (r.estado === "ok") { $("nEntraron").textContent = r.entraron; $("nTotal").textContent = r.total; } } catch {}
+}
+
+function resultado(r) {
+  const ok = r.estado === "ok", caja = $("resultado");
+  caja.className = "resultado " + (ok ? "ok" : "mal");
+  $("resIcono").innerHTML = ok ? ICONO_OK : ICONO_MAL;
+  $("resGrande").textContent = ok ? "Invitación aceptada" : r.estado === "usada" ? "Ya usada" : r.estado === "red" ? "Sin conexión" : "No válida";
+  $("resQuien").textContent = r.invitado || "";
+  $("resDet").innerHTML = ok ? `Familia de <b>${esc(r.egresado)}</b> · ${esc(textoMesas(r.mesas))}`
+    : r.estado === "usada" ? `Esta entrada ya entró a las <b>${hora(r.usada)}</b>.<br>Familia de ${esc(r.egresado)}`
+    : r.estado === "red" ? "No se pudo comprobar. Revisá la señal y escaneá de nuevo."
+    : "Este QR no es una entrada de la promo.";
+  caja.hidden = false;
+  navigator.vibrate?.(ok ? 120 : [90, 60, 90, 60, 90]);
+  $("siguiente").focus();
+  actualizarContador();
+}
+
+async function usar(token) {
+  if (!token) return resultado({ estado: "no_existe" });
+  try {
+    const r = await rpc("usar_entrada", { p_token: token, p_clave: clave });
+    if (r.estado === "clave") { localStorage.removeItem(LS); clave = ""; detenerCamara(); $("resultado").hidden = true; mostrar("login"); return; }
+    resultado(r);
+  } catch { resultado({ estado: "red" }); }
+}
+
+// ---------- Cámara ----------
+let stream = null, buscando = false, jsQR = null;
+const lienzo = document.createElement("canvas"), ctx = lienzo.getContext("2d", { willReadFrequently: true });
+async function abrirCamara() {
+  try {
+    jsQR ??= (await import("https://cdn.jsdelivr.net/npm/jsqr@1.4.0/+esm")).default;
+    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false });
+  } catch { $("notaCamara").textContent = "No se pudo abrir la cámara. Dale permiso en el navegador, o escaneá con la cámara común del celular."; return; }
+  const v = $("video"); v.srcObject = stream; await v.play();
+  $("camara").hidden = false; $("abrirCamara").hidden = true;
+  buscando = true; requestAnimationFrame(leer);
+}
+function detenerCamara() { buscando = false; stream?.getTracks().forEach(t => t.stop()); stream = null; $("camara").hidden = true; $("abrirCamara").hidden = false; }
+function leer() {
+  if (!buscando) return;
+  const v = $("video");
+  if (v.readyState >= 2 && $("resultado").hidden) {
+    const lado = Math.min(v.videoWidth, v.videoHeight), t = Math.min(640, lado);
+    lienzo.width = lienzo.height = t;
+    ctx.drawImage(v, (v.videoWidth - lado) / 2, (v.videoHeight - lado) / 2, lado, lado, 0, 0, t, t);
+    const c = jsQR(ctx.getImageData(0, 0, t, t).data, t, t, { inversionAttempts: "dontInvert" });
+    if (c?.data) { buscando = false; usar(tokenDeTexto(c.data)).finally(() => { if (stream) buscando = true; }); }
+  }
+  setTimeout(() => requestAnimationFrame(leer), 120);
+}
+$("abrirCamara").onclick = abrirCamara;
+$("siguiente").onclick = () => {
+  $("resultado").hidden = true;
+  if (location.hash) history.replaceState(null, "", location.pathname);
+  mostrar("escaner"); if (stream) { buscando = true; requestAnimationFrame(leer); }
+};
+$("salir").onclick = () => { localStorage.removeItem(LS); clave = ""; detenerCamara(); mostrar("login"); };
+
+$("formClave").addEventListener("submit", async ev => {
+  ev.preventDefault();
+  const c = $("clave").value.trim().toUpperCase(), err = $("errorClave");
+  err.hidden = true;
+  try {
+    const r = await rpc("resumen_puerta", { p_clave: c });
+    if (r.estado !== "ok") { err.textContent = "Ese código no es. Pedíselo a la organización."; err.hidden = false; return; }
+    clave = c; localStorage.setItem(LS, c); $("clave").value = "";
+    iniciar();
+  } catch { err.textContent = "No hay conexión. Probá de nuevo."; err.hidden = false; }
+});
+
+// ---------- Al abrir la página ----------
+async function verComoInvitado(token) {
+  mostrar("invitado"); soloLogo(true);
+  let e = null;
+  try { e = await rpc("ver_entrada", { p_token: token }); } catch {}
+  if (!e) { $("invitado").innerHTML = `<div class="panel"><h2>Entrada no encontrada</h2><p class="nota">Este link no es una entrada válida. Sacá tu entrada en <a href="entrada.html">la página de entradas</a>.</p></div>`; return; }
+  $("invitado").innerHTML = htmlEntrada({ ...e, token }, { usada: e.usada }) +
+    `<p class="nota" style="text-align:center;margin-top:12px">Mostrale este QR a seguridad en la puerta. <button class="link" type="button" id="soySeguridad">Soy de seguridad</button></p>`;
+  await pintarQRs($("invitado"));
+  $("soySeguridad").onclick = () => { soloLogo(false); mostrar("login"); };
+}
+function iniciar() {
+  const token = tokenDeTexto(location.hash);
+  if (!clave) { if (token) verComoInvitado(token); else mostrar("login"); return; }
+  $("titulo").textContent = "Puerta";
+  mostrar("escaner"); actualizarContador();
+  if (token) usar(token);
+}
+window.addEventListener("hashchange", iniciar);
+iniciar();
+</script>
+</body>
+</html>
