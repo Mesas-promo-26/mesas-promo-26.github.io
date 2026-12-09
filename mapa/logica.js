@@ -1,6 +1,6 @@
 // =====================================================================
 // logica.js — Todo lo que NO es dibujo.
-// Lee salon.json, arma las 153 mesas con su número, calcula el recorrido
+// Lee salon.json, arma las mesas con su número, calcula el recorrido
 // desde la entrada hasta la mesa (A* sobre una grilla) y escribe las
 // indicaciones en texto. Lo usan tanto el mapa 3D como el plano 2D.
 // =====================================================================
@@ -88,8 +88,10 @@ function numerar(mesas, N) {
       });
     }
   }
-  const base = N.empieza_en ?? 1;
-  orden.forEach((m, i) => { m.numero = base + i; });
+  // "saltear": números que no se usan (mesas sacadas) — así las de después no cambian de número
+  const saltar = new Set((N.saltear || []).map(Number));
+  let num = N.empieza_en ?? 1;
+  orden.forEach(m => { while (saltar.has(num)) num++; m.numero = num++; });
   for (const [id, num] of Object.entries(N.cambios || {})) {
     if (porId.has(id)) porId.get(id).numero = Number(num);
   }

@@ -32,7 +32,7 @@
   "pasillo": { "nombre": "PASILLO CENTRAL", "x1": 556, "y1": 802, "x2": 624, "y2": 1325 },
 
   "mesas": {
-    "_LEEME": "153 mesas redondas. Las filas están ESTIRADAS o acortadas para que ninguna familia (ni el grupo de amigos 24 a 30) quede cortada entre dos filas: algunas tienen una mesa más (columna 9). 'filas' dice, para cada fila (de la pista hacia el fondo), desde qué columna hasta qué columna hay mesa. Para mover o sacar una mesa puntual usá 'ajustes' con su código (lado-fila-columna, ej. I-3-5 o D-10-8).",
+    "_LEEME": "139 mesas redondas (se sacaron las 14 que no tenían familia: ver ajustes). Las filas están ESTIRADAS o acortadas para que ninguna familia (ni el grupo de amigos 24 a 30) quede cortada entre dos filas: algunas tienen una mesa más (columna 9). 'filas' dice, para cada fila (de la pista hacia el fondo), desde qué columna hasta qué columna hay mesa. Para mover o sacar una mesa puntual usá 'ajustes' con su código (lado-fila-columna, ej. I-3-5 o D-10-8).",
     "diametro": 38,
     "filas_y": [841, 889, 938, 987, 1036, 1085, 1134, 1183, 1231, 1280],
     "lados": {
@@ -46,6 +46,21 @@
       }
     },
     "ajustes": {
+      "_sacadas": "8/12: mesas sin familia (72, 73 y 142 a 153). Para volver a ponerlas, borrá estas líneas y sacá los números de numeracion.saltear.",
+      "I-10-1": null,
+      "I-10-2": null,
+      "D-9-1": null,
+      "D-9-2": null,
+      "D-9-3": null,
+      "D-9-4": null,
+      "D-9-5": null,
+      "D-9-6": null,
+      "D-9-7": null,
+      "D-9-8": null,
+      "D-10-1": null,
+      "D-10-2": null,
+      "D-10-3": null,
+      "D-10-4": null,
       "_ejemplo_mover": "\"I-3-5\": { \"x\": 335, \"y\": 940 }",
       "_ejemplo_sacar": "\"D-10-8\": null"
     },
@@ -53,12 +68,13 @@
   },
 
   "numeracion": {
-    "_LEEME": "PROVISORIA. Así se numera automáticamente. Si llenás 'lista' (códigos en orden: el primero es la mesa 1), manda la lista. 'cambios' pisa números sueltos: { \"I-1-2\": 40 }.",
+    "_LEEME": "PROVISORIA. Así se numera automáticamente. Si llenás 'lista' (códigos en orden: el primero es la mesa 1), manda la lista. 'saltear' = números que no se usan (las mesas de después no cambian de número). 'cambios' pisa números sueltos: { \"I-1-2\": 40 }.",
     "empieza_en": 1,
     "orden_lados": ["izquierdo", "derecho"],
     "filas": "desde-la-pista",
     "dentro_de_fila": "izquierda-a-derecha",
     "zigzag": false,
+    "saltear": [72, 73],
     "lista": [],
     "cambios": {}
   },

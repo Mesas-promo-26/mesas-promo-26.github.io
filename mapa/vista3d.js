@@ -1,7 +1,7 @@
 // =====================================================================
 // vista3d.js — El salón en 3D con Three.js.
 // Pensado para celulares baratos: materiales simples (sin sombras; el
-// resplandor del neón solo en equipos con resto), las 153 mesas en UN solo objeto (InstancedMesh), los
+// resplandor del neón solo en equipos con resto), todas las mesas en UN solo objeto (InstancedMesh), los
 // números de todas las mesas en UNA sola textura, y la calidad (pixelRatio)
 // baja sola si el celular no llega a ~45 cuadros por segundo.
 // El manejo con el dedo está hecho a medida (ver "MANEJO DEL MAPA").
@@ -414,7 +414,7 @@ export async function crearVista3D(cont, salon) {
   }
 
   await ceder();
-  // ---------- LAS 153 MESAS: un solo InstancedMesh ----------
+  // ---------- LAS MESAS: un solo InstancedMesh ----------
   const ALTO_MESA = .78, rMesa = salon.mesas[0].r * S;
   const geoMesa = new THREE.CylinderGeometry(rMesa, rMesa * 1.05, ALTO_MESA, 22);
   const mesas = new THREE.InstancedMesh(geoMesa, mat(0xffffff), salon.mesas.length);
@@ -441,7 +441,7 @@ export async function crearVista3D(cont, salon) {
     aros.material.opacity = apagar ? .22 : .55;
   }
 
-  // Números de TODAS las mesas: una sola "hoja" con los 153 números y un cuadradito por mesa.
+  // Números de TODAS las mesas: una sola "hoja" con todos los números y un cuadradito por mesa.
   // Los cuadraditos giran en la placa de video según desde dónde mira la cámara: siempre se leen derechos
   // y girar el mapa no cuesta nada (no se redibuja ni se vuelve a subir ninguna imagen).
   const numeros = (() => {
