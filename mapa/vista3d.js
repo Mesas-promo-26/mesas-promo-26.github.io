@@ -85,7 +85,7 @@ export async function crearVista3D(cont, salon) {
     const comp = new EffectComposer(renderer, rt);
     for (const b of [comp.renderTarget1, comp.renderTarget2]) { b.isXRRenderTarget = true; b.texture.colorSpace = THREE.SRGBColorSpace; }
     comp.addPass(new RenderPass(scene, camera));
-    const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), .45, .3, .66);
+    const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), .36, .35, .72)   // brillo suave: el neón se ve vivo sin encandilar;
     // si algún punto da un valor inválido, el brillo lo ignora (si no, lo desparrama como una mancha negra)
     const hp = bloom.materialHighPassFilter;
     hp.fragmentShader = hp.fragmentShader.replace("vec4 texel = texture2D( tDiffuse, vUv );", "vec4 texel = texture2D( tDiffuse, vUv ); if (any(isnan(texel)) || any(isinf(texel))) texel = vec4(0.); texel = clamp(texel, 0., 1.);");
@@ -132,7 +132,7 @@ export async function crearVista3D(cont, salon) {
 
   // ---------- Texturas dibujadas en un canvas (sin descargar imágenes) ----------
   const texturas = [];   // se suben a la placa de video de a una, al final
-  const textura = cv => { const t = new THREE.CanvasTexture(cv); texturas.push(t); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = Math.min(flojo ? 4 : 8, renderer.capabilities.getMaxAnisotropy()); return t; };
+  const textura = cv => { const t = new THREE.CanvasTexture(cv); texturas.push(t); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = Math.min(flojo ? 4 : 16, renderer.capabilities.getMaxAnisotropy()); return t; };
   const lienzo = (w, h) => { const c = document.createElement("canvas"); c.width = w; c.height = h; return [c, c.getContext("2d")]; };
 
   // Brillo redondo reutilizable (para halos)
@@ -151,7 +151,7 @@ export async function crearVista3D(cont, salon) {
   {
     const E = cfg.estacionamiento, pi = cfg.pista, pa = cfg.pasillo, Zm = cfg.recorrido.zona_mesas;
     const FX0 = c4X1 - 70, FX1 = rutaX2 + 70, FY0 = Math.min(P.y1, E.y1) - 140, FY1 = r41Y2 + 70;
-    const k = Math.min(flojo ? .9 : 1.3, (renderer.capabilities.maxTextureSize || 4096) / Math.max(FX1 - FX0, FY1 - FY0));
+    const k = Math.min(flojo ? .9 : 1.7, Math.min(4096, renderer.capabilities.maxTextureSize || 4096) / Math.max(FX1 - FX0, FY1 - FY0));   // piso nítido sin pasarse de 4096
     const [c, g] = lienzo(Math.round((FX1 - FX0) * k), Math.round((FY1 - FY0) * k));
     g.setTransform(k, 0, 0, k, -FX0 * k, -FY0 * k);
     g.fillStyle = "#0a1009"; g.fillRect(FX0, FY0, FX1 - FX0, FY1 - FY0);   // afuera: pasto de noche
@@ -594,7 +594,7 @@ export async function crearVista3D(cont, salon) {
     const fs = 64, [c0, g0] = lienzo(8, 8);
     g0.font = `italic 900 ${fs}px Saira, Arial Black, sans-serif`;
     const w = Math.ceil(g0.measureText(texto).width) + fs * 1.1, h = Math.round(fs * 1.55);
-    const q = 2, [c, g] = lienzo((w + 24) * q, (h + 24) * q);
+    const q = flojo ? 2 : 3, [c, g] = lienzo((w + 24) * q, (h + 24) * q);   // carteles en alta definición
     g.scale(q, q); g.translate(12, 12);
     g.beginPath(); if (g.roundRect) g.roundRect(2, 2, w - 4, h - 4, h / 2); else g.rect(2, 2, w - 4, h - 4);
     // brillo de neón con trazos anchos y transparentes (mucho más rápido que una sombra difuminada)
@@ -661,7 +661,7 @@ export async function crearVista3D(cont, salon) {
       transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
       uniforms: { uColor: { value: new THREE.Color(ROJO) } },
       vertexShader: `varying float vA; void main(){ vA = 1. + position.y / ${h.toFixed(1)}; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }`,
-      fragmentShader: `uniform vec3 uColor; varying float vA; void main(){ gl_FragColor = vec4(uColor * pow(vA, 2.2) * .38, 1.); }`,
+      fragmentShader: `uniform vec3 uColor; varying float vA; void main(){ gl_FragColor = vec4(uColor * pow(vA, 2.2) * .3, 1.); }`,
     });
     const blanco = m.clone(); blanco.uniforms = { uColor: { value: new THREE.Color(0xffd8de) } };
     for (const f of [.1, .3, .5, .7, .9]) {
@@ -741,9 +741,9 @@ export async function crearVista3D(cont, salon) {
             float r = 3.2 + mod(f, 2.) * 1.4;
             float k = smoothstep(r, r * .2, length(vP - p));
             vec3 col = mod(f, 3.) < 1. ? vec3(1., .14, .25) : mod(f, 3.) < 2. ? vec3(1., .75, .8) : vec3(.85, .1, .5);
-            c += col * k * .42;
+            c += col * k * .3;
           }
-          gl_FragColor = vec4(c, 1.); }`,
+          gl_FragColor = vec4(min(c, vec3(.6)), 1.); }   // donde se cruzan dos luces no se quema en blanco`,
     });
     const plano = new THREE.Mesh(new THREE.PlaneGeometry(w, d), m);
     plano.rotation.x = -Math.PI / 2; plano.position.set(X((pi.x1 + pi.x2) / 2), .025, Z((pi.y1 + pi.y2) / 2));
@@ -781,7 +781,7 @@ export async function crearVista3D(cont, salon) {
           vec4 mv = modelViewMatrix * vec4(p, 1.); gl_Position = projectionMatrix * mv;
           vA = .35 + .65 * pow(.5 + .5 * sin(uT * 2. + fase * 3.), 3.);
           gl_PointSize = 55. * uPR / -mv.z; }`,
-      fragmentShader: `uniform sampler2D uMapa; varying float vA; void main(){ gl_FragColor = texture2D(uMapa, gl_PointCoord) * vA * .8; }`,
+      fragmentShader: `uniform sampler2D uMapa; varying float vA; void main(){ gl_FragColor = texture2D(uMapa, gl_PointCoord) * vA * .65; }`,
     });
     const pts = new THREE.Points(geo, m); pts.frustumCulled = false; scene.add(pts);
     return m;
@@ -1042,7 +1042,7 @@ export async function crearVista3D(cont, salon) {
     let k = 0;
     for (const [ax, ay, bx, by] of lados) {
       const largo = Math.hypot(bx - ax, by - ay) * S, n = Math.round(largo / 7);
-      for (let i = 0; i <= n; i++, k++) { pos.push(X(ax + (bx - ax) * i / n), 1.6, Z(ay + (by - ay) * i / n)); col.push(...(k % 2 ? cV : cR).clone().multiplyScalar(1.05).toArray()); tam.push(12); }
+      for (let i = 0; i <= n; i++, k++) { pos.push(X(ax + (bx - ax) * i / n), 1.6, Z(ay + (by - ay) * i / n)); col.push(...(k % 2 ? cV : cR).clone().multiplyScalar(.9).toArray()); tam.push(9.5); }
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
@@ -1054,7 +1054,7 @@ export async function crearVista3D(cont, salon) {
       vertexShader: `attribute float tam; uniform float uT, uPR, uAlto; varying vec3 vC; varying float vA;
         void main(){ vec4 mv = modelViewMatrix * vec4(position, 1.);
           float tit = tam < 2. ? .75 + .25 * sin(uT * 2.3 + position.x * 1.7 + position.z) : 1.;   // titilan apenas
-          vC = color * tit; vA = tam < 2. ? smoothstep(18., 34., -mv.z) : .8;   // cerca de la cámara se apagan, para no tapar los números
+          vC = color * tit; vA = tam < 2. ? smoothstep(18., 34., -mv.z) : .62;   // cerca de la cámara se apagan, para no tapar los números
           gl_PointSize = max(tam < 2. ? 2.5 : 4., (tam < 2. ? 1.25 : tam) * uAlto * 1.07 / -mv.z) * uPR; gl_Position = projectionMatrix * mv; }`,
       fragmentShader: `uniform sampler2D uMapa; varying vec3 vC; varying float vA;
         void main(){ float a = texture2D(uMapa, gl_PointCoord).a; gl_FragColor = vec4(vC * a * vA, a); }`,
