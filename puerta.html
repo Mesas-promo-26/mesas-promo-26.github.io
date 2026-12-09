@@ -86,6 +86,7 @@ function resultado(r) {
 }
 
 async function usar(token) {
+  if (location.hash) history.replaceState(null, "", location.pathname);   // si el mismo QR se abre otra vez, se vuelve a controlar
   if (!token) return resultado({ estado: "no_existe" });
   try {
     const r = await rpc("usar_entrada", { p_token: token, p_clave: clave });
