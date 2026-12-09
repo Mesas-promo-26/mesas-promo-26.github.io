@@ -25,9 +25,12 @@ const entre = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a)
 
 export async function crearVista3D(cont, salon) {
   const cfg = salon.cfg, S = cfg.escala_m_por_px, P = cfg.paredes, E = cfg.estacionamiento, TU = salon.tunel, T = TU, ini = cfg.entrada.inicio;
-  const rutaX1 = E.x2 + 24, rutaX2 = rutaX1 + 84;   // calle Carrasco (de tierra), a la derecha: por ahí se entra
-  const r41Y1 = P.y2 + 150, r41Y2 = r41Y1 + 92;      // Ruta 41: pasa del lado de las mesas
-  const c4X2 = P.x1 - 70, c4X1 = c4X2 - 84;          // calle 4 de Febrero, a la izquierda
+  // Calles: si salon.json trae "calles" (medidas reales), van donde dice; si no, pegadas al salón como antes
+  const CA = cfg.calles || {};
+  const rutaX1 = CA.derecha?.x1 ?? E.x2 + 24, rutaX2 = CA.derecha?.x2 ?? rutaX1 + 84;   // calle Carrasco (de tierra), a la derecha: por ahí se entra
+  const rutaLejos = CA.ruta?.distancia_m;              // la Ruta 41 queda lejos: no se dibuja, solo un cartel con la distancia
+  const r41Y1 = rutaLejos ? P.y2 + 260 : P.y2 + 150, r41Y2 = r41Y1 + 92;   // Ruta 41: pasa del lado de las mesas
+  const c4X1 = CA.izquierda?.x1 ?? P.x1 - 154, c4X2 = CA.izquierda?.x2 ?? P.x1 - 70;   // calle 4 de Febrero, a la izquierda
   // Pasaje de píxeles del croquis a metros. El centro del salón queda en (0,0).
   const OX = (P.x1 + P.x2) / 2, OZ = (P.y1 + P.y2) / 2;
   const X = px => (px - OX) * S, Z = py => (py - OZ) * S;
@@ -169,9 +172,11 @@ export async function crearVista3D(cont, salon) {
     manchas(rutaX1, FY0, rutaX2, r41Y1, 70, 5, 16, ["rgba(70,56,38,.5)", "rgba(20,15,10,.45)"]);
     g.fillStyle = "#2e2519"; g.fillRect(c4X1, FY0, c4X2 - c4X1, r41Y1 - FY0);
     manchas(c4X1, FY0, c4X2, r41Y1, 70, 5, 16, ["rgba(70,56,38,.5)", "rgba(20,15,10,.45)"]);
-    g.fillStyle = "#141417"; g.fillRect(FX0, r41Y1, FX1 - FX0, r41Y2 - r41Y1);
-    g.strokeStyle = "#c9a227"; g.lineWidth = 3; g.setLineDash([34, 26]);
-    g.beginPath(); g.moveTo(FX0, (r41Y1 + r41Y2) / 2); g.lineTo(FX1, (r41Y1 + r41Y2) / 2); g.stroke(); g.setLineDash([]);
+    if (!rutaLejos) {
+      g.fillStyle = "#141417"; g.fillRect(FX0, r41Y1, FX1 - FX0, r41Y2 - r41Y1);
+      g.strokeStyle = "#c9a227"; g.lineWidth = 3; g.setLineDash([34, 26]);
+      g.beginPath(); g.moveTo(FX0, (r41Y1 + r41Y2) / 2); g.lineTo(FX1, (r41Y1 + r41Y2) / 2); g.stroke(); g.setLineDash([]);
+    }
     // Estacionamiento de TIERRA con algo de pasto (sin cocheras pintadas)
     g.fillStyle = "#2b2016"; g.fillRect(E.x1, E.y1, E.x2 - E.x1, E.y2 - E.y1);
     if (E.acceso) { const A = E.acceso; g.fillRect(A.x1, A.y1, A.x2 - A.x1, A.y2 - A.y1); manchas(A.x1, A.y1, A.x2, A.y2, 40, 6, 22, ["rgba(58,44,30,.55)", "rgba(38,58,24,.7)"]); }
@@ -343,7 +348,8 @@ export async function crearVista3D(cont, salon) {
     const E = cfg.estacionamiento;
     carteles.push(cartel(E.nombre, X((E.x1 + E.x2) / 2), 3.4, Z((E.y1 + E.y2) / 2), 1.1));
     carteles.push(cartel(E.calle || "CALLE CARRASCO", X((rutaX1 + rutaX2) / 2), 1.6, Z(TU.a[1] + 120), .85, true));
-    carteles.push(cartel(E.ruta, X((P.x1 + P.x2) / 2), 1.6, Z((r41Y1 + r41Y2) / 2), 1, true));
+    if (rutaLejos) carteles.push(cartel(`${E.ruta} · A ${rutaLejos} M`, X((P.x1 + P.x2) / 2), 1.6, Z(P.y2 + 150), 1, true));
+    else carteles.push(cartel(E.ruta, X((P.x1 + P.x2) / 2), 1.6, Z((r41Y1 + r41Y2) / 2), 1, true));
     if (E.calleIzq) carteles.push(cartel(E.calleIzq, X((c4X1 + c4X2) / 2), 1.6, Z((P.y1 + P.y2) / 2), .8, true));
   }
   const cartelera = carteleraBienvenida(), lamparitas = cartelera.luces;
@@ -965,8 +971,8 @@ export async function crearVista3D(cont, salon) {
     return { centro: new THREE.Vector3(0, 0, 0), d: Math.min(LIM.dMax, H), giro: 0, incl: .02 };
   }
   function pose3D() {
-    const k = THREE.MathUtils.clamp(.9 / camera.aspect, 1, 1.5);
-    return { centro: new THREE.Vector3(4, 0, 2), d: 60 * k, giro: Math.atan2(-12, 40), incl: Math.atan2(41.76, 40) };
+    const k = THREE.MathUtils.clamp(.9 / camera.aspect, 1, 1.5) * Math.max(1, anchoSalon / 55.5, largoSalon / 61.25);   // salones más grandes: la cámara se aleja
+    return { centro: new THREE.Vector3(4, 0, 2), d: Math.min(LIM.dMax, 60 * k), giro: Math.atan2(-12, 40), incl: Math.atan2(41.76, 40) };
   }
   // Cámara actual pasada a "centro, distancia, giro, inclinación" (sin limitar)
   function poseActual() {
@@ -1005,7 +1011,7 @@ export async function crearVista3D(cont, salon) {
   }
   function arrancarRecorrido() {
     if (!ruta) { viajarA(poseFinal(), 1.6); return; }
-    u = -INTRO; vel = ruta.largo / THREE.MathUtils.clamp(ruta.largo / 7, 6, 11);
+    u = -INTRO; vel = ruta.largo / THREE.MathUtils.clamp(ruta.largo / 7, 6, 13);
     matCinta.uniforms.uRevelado.value = 0;
     poseDelRecorrido(u, camera.position, mira); camera.lookAt(mira);
     pS.copy(camera.position); mS.copy(mira);
